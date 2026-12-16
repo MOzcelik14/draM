@@ -2,6 +2,21 @@
 
 Bu proje [Semantic Versioning](https://semver.org/) kurallarını takip eder.
 
+## [2026.12.0] - 2026-12-16
+
+Aralık bakım ve güvenlik sürümü.
+
+### Güvenlik ve Kararlılık
+- **Parser Sertleştirmeleri:** `fdx.rs` ve `fadein.rs` XML ayrıştırıcılarına derinlik (`MAX_XML_DEPTH = 256`), boyut (`32 MiB`), eleman sayısı (`200_000`) ve `Event::Eof` kapanmamış etiket kontrolleri eklendi; `fountain.rs` ve `dram_archive.rs` içinde kontrol karakteri temizliği ve `MAX_ELEMENTS` sınırı uygulandı.
+- **Atomik Yazım ve PDF Güvenliği:** `write_atomic_with` ve `try_write_recovery` geçici dosyaları `O_EXCL` (`create_new(true)`) ile oluşturacak şekilde güncellendi; `dram-pdf` çıktısında C0 kontrol karakterleri temizlendi (`sanitize_pdf_text`).
+- **Bağımlılık Güncellemeleri:** `serde_json` (`1.0.157`), `url` (`2.5.9`), `serde` (`1.0.230`), `owned_ttf_parser` (`0.25.3`), `ab_glyph` (`0.2.33`) ve `pin-project-lite` (`0.2.19`) sürümlerine yükseltilerek bilinen RustSec zafiyetleri ve yanked uyarıları giderildi.
+
+### Test ve Bakım
+- **Fuzz ve Edge-Case Testleri:** `fuzz/` paketi (`fuzz_fountain`, `fuzz_fdx`, `fuzz_fadein`, `fuzz_dram_archive`) ile derin XML, symlink atomik yazım, kontrol karakteri ve egzotik Unicode PDF testleri eklendi.
+- **Manifest Hijyeni:** Tüm workspace crate `Cargo.toml` dosyalarına `authors.workspace = true` ve `repository.workspace = true` eklendi.
+
+---
+
 ## [1.0.2] - 2026-11-25
 
 Veri bütünlüğü, test kapsamı, mimari düzenleme, performans doğrulaması ve platform olgunluğu sürümü.
