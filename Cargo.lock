@@ -869,7 +869,7 @@ checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 
 [[package]]
 name = "dram-app"
-version = "2026.12.0"
+version = "2026.12.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -888,7 +888,7 @@ dependencies = [
 
 [[package]]
 name = "dram-core"
-version = "2026.12.0"
+version = "2026.12.1"
 dependencies = [
  "chrono",
  "serde",
@@ -899,7 +899,7 @@ dependencies = [
 
 [[package]]
 name = "dram-format"
-version = "2026.12.0"
+version = "2026.12.1"
 dependencies = [
  "chrono",
  "dram-core",
@@ -913,7 +913,7 @@ dependencies = [
 
 [[package]]
 name = "dram-pdf"
-version = "2026.12.0"
+version = "2026.12.1"
 dependencies = [
  "dram-core",
  "dram-format",
@@ -924,7 +924,7 @@ dependencies = [
 
 [[package]]
 name = "dram-print"
-version = "2026.12.0"
+version = "2026.12.1"
 dependencies = [
  "dram-core",
  "dram-pdf",

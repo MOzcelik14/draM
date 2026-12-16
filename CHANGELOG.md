@@ -2,6 +2,13 @@
 
 Bu proje [Semantic Versioning](https://semver.org/) kurallarını takip eder.
 
+## [2026.12.1] - 2026-12-16
+
+### Eklenenler
+- **Karşılama Ekranı / Proje Merkezi (`Welcome Screen`):** Uygulama açılışında logo, sürüm, tema/dil/senaryo dili kontrolleri, ana eylemler (*Yeni Proje*, *Mevcut Projeyi Aç*, *Senaryo İçe Aktar*), şablon kartları (*Uzun Metraj*, *Kısa Film*, *Dizi Bölümü*), son projeler listesi (değiştirilme tarihi, klasör yolu, eksik dosya uyarısı, listeyi temizleme), kurtarma bildirimi ve klavye kısayolları erişimi eklendi ([`welcome.rs`](crates/dram-app/src/welcome.rs)).
+
+---
+
 ## [2026.12.0] - 2026-12-16
 
 Aralık bakım ve güvenlik sürümü.
