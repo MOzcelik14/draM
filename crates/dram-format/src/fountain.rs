@@ -7,14 +7,21 @@ use dram_core::{
 };
 use uuid::Uuid;
 
+const MAX_FOUNTAIN_ELEMENTS: usize = 200_000;
+
 /// Parses a Fountain 1.1 string into a [`Document`].
 #[must_use]
 pub fn parse_fountain(input: &str, script_language: ScriptLanguage) -> Document {
     let mut doc = Document::new(script_language);
     doc.elements.clear();
 
-    // Normalize line endings and strip Fountain boneyard comments (`/* ... */`).
-    let normalized = input.replace("\r\n", "\n").replace('\r', "\n");
+    // Normalize line endings, strip control chars (except \n/\t), and remove boneyard (`/* ... */`).
+    let normalized: String = input
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .chars()
+        .filter(|&c| !c.is_control() || c == '\n' || c == '\t')
+        .collect();
     let cleaned = strip_boneyard(&normalized);
 
     let mut lines: Vec<&str> = cleaned.split('\n').collect();
@@ -29,7 +36,7 @@ pub fn parse_fountain(input: &str, script_language: ScriptLanguage) -> Document 
     let mut in_dialogue = false;
     let mut last_character_idx: Option<usize> = None;
 
-    while idx < lines.len() {
+    while idx < lines.len() && doc.elements.len() < MAX_FOUNTAIN_ELEMENTS {
         let raw_line = lines[idx];
         let trimmed = raw_line.trim();
 
@@ -818,5 +825,14 @@ Contact:
         assert_eq!(reparsed.elements[0].kind, ElementType::Action);
         assert_eq!(reparsed.elements[1].plain_text(), "Genel not paragrafı.");
         assert_eq!(reparsed.elements[1].kind, ElementType::Action);
+    }
+
+    #[test]
+    fn fountain_handles_control_chars_unclosed_boneyard_and_nested_brackets() {
+        let nasty = "Selam\x00\x07dünya [[açık not\n/* kapanmayan boneyard";
+        let doc = parse_fountain(nasty, ScriptLanguage::Tr);
+        assert_eq!(doc.elements.len(), 1);
+        assert!(!doc.elements[0].plain_text().contains('\0'));
+        assert!(!doc.elements[0].plain_text().contains('\x07'));
     }
 }

@@ -19,6 +19,8 @@ use crate::error::FormatError;
 
 const DOCUMENT_XML_ENTRY: &str = "document.xml";
 const MAX_XML_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_XML_DEPTH: usize = 256;
+const MAX_ELEMENTS: usize = 200_000;
 
 /// Loads a `.fadein` file from `path` into a [`Document`].
 pub fn load_fadein(path: &Path, script_language: ScriptLanguage) -> Result<Document, FormatError> {
@@ -67,12 +69,20 @@ pub fn write_fadein_to_writer<W: Write + Seek>(
 
 /// Parses Open Screenplay Format XML (`document.xml`) into a [`Document`].
 pub fn parse_osf_xml(xml: &str, script_language: ScriptLanguage) -> Result<Document, FormatError> {
+    if (xml.len() as u64) > MAX_XML_BYTES {
+        return Err(FormatError::EntryTooLarge {
+            entry: DOCUMENT_XML_ENTRY.to_string(),
+            max_bytes: MAX_XML_BYTES,
+        });
+    }
+
     let mut reader = Reader::from_str(xml);
     reader.config_mut().trim_text(false);
 
     let mut doc = Document::new(script_language);
     doc.elements.clear();
 
+    let mut depth = 0usize;
     let mut in_paragraphs = false;
     let mut in_para = false;
     let mut in_text = false;
@@ -88,6 +98,12 @@ pub fn parse_osf_xml(xml: &str, script_language: ScriptLanguage) -> Result<Docum
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(e)) => {
+                depth += 1;
+                if depth > MAX_XML_DEPTH {
+                    return Err(FormatError::Xml(format!(
+                        "XML nesting depth exceeds limit of {MAX_XML_DEPTH}"
+                    )));
+                }
                 let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
                 match name.as_str() {
                     "paragraphs" => in_paragraphs = true,
@@ -170,12 +186,18 @@ pub fn parse_osf_xml(xml: &str, script_language: ScriptLanguage) -> Result<Docum
                 }
             }
             Ok(Event::End(e)) => {
+                depth = depth.saturating_sub(1);
                 let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
                 match name.as_str() {
                     "paragraphs" => in_paragraphs = false,
                     "titlepage" => in_titlepage = false,
                     "para" if in_para => {
                         in_para = false;
+                        if doc.elements.len() >= MAX_ELEMENTS {
+                            return Err(FormatError::Xml(format!(
+                                "OSF paragraph count exceeds limit of {MAX_ELEMENTS}"
+                            )));
+                        }
                         let mut el = Element::new(current_kind, "");
                         el.runs = std::mem::take(&mut current_runs);
                         doc.elements.push(el);
@@ -195,7 +217,14 @@ pub fn parse_osf_xml(xml: &str, script_language: ScriptLanguage) -> Result<Docum
                     _ => {}
                 }
             }
-            Ok(Event::Eof) => break,
+            Ok(Event::Eof) => {
+                if depth != 0 {
+                    return Err(FormatError::Xml(
+                        "unexpected EOF: unclosed XML elements".to_string(),
+                    ));
+                }
+                break;
+            }
             Err(err) => return Err(FormatError::Xml(err.to_string())),
             _ => {}
         }
@@ -431,5 +460,20 @@ mod tests {
             assert_eq!(a.kind, b.kind);
             assert_eq!(a.plain_text(), b.plain_text());
         }
+    }
+
+    #[test]
+    fn fadein_rejects_deeply_nested_xml_and_corrupt_zip_without_panic() {
+        let depth = 300;
+        let xml = format!(
+            "<document>{}{}</document>",
+            "<X>".repeat(depth),
+            "</X>".repeat(depth)
+        );
+        let err = parse_osf_xml(&xml, ScriptLanguage::En).unwrap_err();
+        assert!(matches!(err, FormatError::Xml(msg) if msg.contains("nesting depth")));
+
+        let corrupt = Cursor::new(b"not a zip archive".to_vec());
+        assert!(read_fadein_from_reader(corrupt, ScriptLanguage::Tr).is_err());
     }
 }

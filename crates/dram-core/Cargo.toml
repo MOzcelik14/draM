@@ -3,6 +3,8 @@ name = "dram-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+authors.workspace = true
+repository.workspace = true
 description = "Core screenplay document model, undo/redo, Turkish-aware text utilities, and pagination for draM."
 
 [lints]

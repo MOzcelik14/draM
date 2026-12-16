@@ -12,6 +12,8 @@ use crate::dram_archive::{read_bounded, write_atomic_bytes};
 use crate::error::FormatError;
 
 const MAX_XML_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_XML_DEPTH: usize = 256;
+const MAX_ELEMENTS: usize = 200_000;
 
 /// Loads a Final Draft `.fdx` file from `path`.
 pub fn load_fdx(path: &Path, script_language: ScriptLanguage) -> Result<Document, FormatError> {
@@ -30,12 +32,20 @@ pub fn save_fdx(path: &Path, doc: &Document) -> Result<(), FormatError> {
 
 /// Parses Final Draft `.fdx` XML into a [`Document`].
 pub fn parse_fdx_xml(xml: &str, script_language: ScriptLanguage) -> Result<Document, FormatError> {
+    if (xml.len() as u64) > MAX_XML_BYTES {
+        return Err(FormatError::EntryTooLarge {
+            entry: "fdx".to_string(),
+            max_bytes: MAX_XML_BYTES,
+        });
+    }
+
     let mut reader = Reader::from_str(xml);
     reader.config_mut().trim_text(false);
 
     let mut doc = Document::new(script_language);
     doc.elements.clear();
 
+    let mut depth = 0usize;
     let mut in_content = false;
     let mut in_paragraph = false;
     let mut in_text = false;
@@ -47,6 +57,12 @@ pub fn parse_fdx_xml(xml: &str, script_language: ScriptLanguage) -> Result<Docum
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(e)) => {
+                depth += 1;
+                if depth > MAX_XML_DEPTH {
+                    return Err(FormatError::Xml(format!(
+                        "XML nesting depth exceeds limit of {MAX_XML_DEPTH}"
+                    )));
+                }
                 let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
                 match name.as_str() {
                     "Content" => in_content = true,
@@ -69,8 +85,9 @@ pub fn parse_fdx_xml(xml: &str, script_language: ScriptLanguage) -> Result<Docum
                     .xml10_content()
                     .map_err(|err| FormatError::Xml(err.to_string()))?
                     .into_owned();
-                if !text.is_empty() {
-                    push_run(&mut current_runs, text, current_style);
+                let clean = sanitize_control_chars(&text);
+                if !clean.is_empty() {
+                    push_run(&mut current_runs, clean, current_style);
                 }
             }
             Ok(Event::GeneralRef(e)) if in_text => {
@@ -87,16 +104,23 @@ pub fn parse_fdx_xml(xml: &str, script_language: ScriptLanguage) -> Result<Docum
                         .unwrap_or(&name)
                         .to_string()
                 };
-                if !text.is_empty() {
-                    push_run(&mut current_runs, text, current_style);
+                let clean = sanitize_control_chars(&text);
+                if !clean.is_empty() {
+                    push_run(&mut current_runs, clean, current_style);
                 }
             }
             Ok(Event::End(e)) => {
+                depth = depth.saturating_sub(1);
                 let name = String::from_utf8_lossy(e.name().as_ref()).to_string();
                 match name.as_str() {
                     "Content" => in_content = false,
                     "Paragraph" if in_paragraph => {
                         in_paragraph = false;
+                        if doc.elements.len() >= MAX_ELEMENTS {
+                            return Err(FormatError::Xml(format!(
+                                "FDX paragraph count exceeds limit of {MAX_ELEMENTS}"
+                            )));
+                        }
                         let mut el = Element::new(current_kind, "");
                         el.runs = std::mem::take(&mut current_runs);
                         doc.elements.push(el);
@@ -108,7 +132,14 @@ pub fn parse_fdx_xml(xml: &str, script_language: ScriptLanguage) -> Result<Docum
                     _ => {}
                 }
             }
-            Ok(Event::Eof) => break,
+            Ok(Event::Eof) => {
+                if depth != 0 {
+                    return Err(FormatError::Xml(
+                        "unexpected EOF: unclosed XML elements".to_string(),
+                    ));
+                }
+                break;
+            }
             Err(err) => return Err(FormatError::Xml(err.to_string())),
             _ => {}
         }
@@ -200,6 +231,15 @@ fn attr_value(e: &BytesStart<'_>, key: &str) -> Option<String> {
         }
     }
     None
+}
+
+fn sanitize_control_chars(s: &str) -> String {
+    if !s.chars().any(|c| c.is_control() && c != '\n' && c != '\t') {
+        return s.to_string();
+    }
+    s.chars()
+        .filter(|&c| !c.is_control() || c == '\n' || c == '\t')
+        .collect()
 }
 
 fn push_run(runs: &mut Vec<TextRun>, text: String, style: InlineStyle) {
@@ -331,5 +371,24 @@ mod tests {
             assert_eq!(a.kind, b.kind);
             assert_eq!(a.runs, b.runs);
         }
+    }
+
+    #[test]
+    fn fdx_rejects_deeply_nested_xml_without_stack_overflow() {
+        let depth = 300;
+        let open_tags = "<Nest>".repeat(depth);
+        let close_tags = "</Nest>".repeat(depth);
+        let xml = format!("<FinalDraft>{open_tags}{close_tags}</FinalDraft>");
+        let err = parse_fdx_xml(&xml, ScriptLanguage::En).unwrap_err();
+        assert!(matches!(err, FormatError::Xml(msg) if msg.contains("nesting depth")));
+    }
+
+    #[test]
+    fn fdx_strips_control_chars_and_rejects_corrupt_xml_without_panic() {
+        let xml = "<FinalDraft><Content><Paragraph Type=\"Action\"><Text>Mer\x07ha\x01ba</Text></Paragraph></Content></FinalDraft>";
+        let doc = parse_fdx_xml(xml, ScriptLanguage::Tr).unwrap();
+        assert_eq!(doc.elements[0].plain_text(), "Merhaba");
+
+        assert!(parse_fdx_xml("<FinalDraft><unclosed>", ScriptLanguage::Tr).is_err());
     }
 }

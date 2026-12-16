@@ -426,6 +426,21 @@ fn draw_run(
     }
 }
 
+fn sanitize_pdf_text(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text.chars().any(char::is_control) {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    let cleaned: String = text
+        .chars()
+        .filter_map(|ch| match ch {
+            '\t' => Some(' '),
+            c if c.is_control() => None,
+            c => Some(c),
+        })
+        .collect();
+    std::borrow::Cow::Owned(cleaned)
+}
+
 fn draw_text_ltr(
     surface: &mut krilla::surface::Surface<'_>,
     x: f32,
@@ -434,11 +449,15 @@ fn draw_text_ltr(
     font_size: f32,
     text: &str,
 ) {
+    let clean = sanitize_pdf_text(text);
+    if clean.is_empty() {
+        return;
+    }
     surface.draw_text(
         Point::from_xy(x, y),
         font.clone(),
         font_size,
-        text,
+        &clean,
         false,
         TextDirection::LeftToRight,
     );
@@ -562,5 +581,22 @@ mod tests {
         let bytes = export_pdf_bytes(&doc, &LayoutProfile::for_page_size(PageSize::A4)).unwrap();
         assert!(bytes.starts_with(b"%PDF-"));
         assert!(bytes.len() > 2000);
+    }
+
+    #[test]
+    fn pdf_export_handles_control_chars_emoji_rtl_and_combining_unicode_without_panic() {
+        let mut doc = Document::new(ScriptLanguage::Tr);
+        doc.elements = vec![
+            Element::new(ElementType::SceneHeading, "İÇ. STÜDYO\0 - GÜN\x07"),
+            Element::new(
+                ElementType::Action,
+                "Kontrol\tkarakterleri\x01\x1F, emoji 🎬, aile 👨‍👩‍👧, RTL مرحبا, birleşik e\u{0301}.",
+            ),
+        ];
+
+        let bytes = export_pdf_bytes(&doc, &LayoutProfile::for_page_size(PageSize::A4))
+            .expect("PDF export must not panic on exotic Unicode or control chars");
+        assert!(bytes.starts_with(b"%PDF-"));
+        assert!(String::from_utf8_lossy(&bytes).contains("%%EOF"));
     }
 }

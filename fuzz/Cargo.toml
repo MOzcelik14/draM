@@ -1,0 +1,43 @@
+[package]
+name = "dram-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+dram-core = { path = "../crates/dram-core" }
+dram-format = { path = "../crates/dram-format" }
+
+[workspace]
+
+[[bin]]
+name = "fuzz_fountain"
+path = "fuzz_targets/fuzz_fountain.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_fdx"
+path = "fuzz_targets/fuzz_fdx.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_fadein"
+path = "fuzz_targets/fuzz_fadein.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_dram_archive"
+path = "fuzz_targets/fuzz_dram_archive.rs"
+test = false
+doc = false
+bench = false

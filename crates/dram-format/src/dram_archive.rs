@@ -1,6 +1,6 @@
 //! `.dram` versioned ZIP container reader, writer, migration, and crash recovery.
 
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -90,7 +90,10 @@ where
     let tmp_path = parent.join(format!(".{file_name}.{}.tmp", Uuid::new_v4()));
 
     let result = (|| -> Result<(), FormatError> {
-        let file = File::create(&tmp_path)?;
+        let file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp_path)?;
         let sync_handle = file.try_clone()?;
         write_fn(file)?;
         // Ensure file contents are flushed to disk before rename.
@@ -175,6 +178,8 @@ pub const MAX_JSON_BYTES: u64 = 32 * 1024 * 1024;
 pub const MAX_ASSET_BYTES: u64 = 10 * 1024 * 1024;
 /// Maximum number of embedded assets allowed in a `.dram` archive.
 pub const MAX_ASSET_COUNT: usize = 256;
+/// Maximum number of screenplay elements allowed in a `.dram` script payload.
+pub const MAX_ELEMENTS: usize = 200_000;
 /// Maximum total uncompressed size across all entries in a `.dram` archive (256 MiB).
 pub const MAX_TOTAL_UNCOMPRESSED_BYTES: u64 = 256 * 1024 * 1024;
 
@@ -283,6 +288,11 @@ pub fn read_dram_from_reader_with_limits<R: Read + Seek>(
             entry: ENTRY_SCRIPT.to_string(),
             source,
         })?;
+    if script.elements.len() > MAX_ELEMENTS {
+        return Err(FormatError::ArchiveTooLarge {
+            max_bytes: limits.max_total_bytes,
+        });
+    }
     let notes: NotesPayload =
         serde_json::from_slice(&notes_raw).map_err(|source| FormatError::Json {
             entry: ENTRY_NOTES.to_string(),
@@ -509,7 +519,10 @@ impl RecoveryCoordinator {
         let tmp_path = parent.join(format!(".{file_name}.{}.tmp", Uuid::new_v4()));
 
         let write_res = (|| -> Result<(), FormatError> {
-            let file = File::create(&tmp_path)?;
+            let file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&tmp_path)?;
             let sync_handle = file.try_clone()?;
             write_dram_to_writer_with_generation(file, doc, snapshot_gen)?;
             sync_handle.sync_all()?;
@@ -743,6 +756,27 @@ mod tests {
         });
         handle.join().unwrap();
         assert!(!rec_path.exists());
+
+        let _ = fs::remove_dir_all(&tmp_dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn atomic_write_replaces_symlink_safely_without_mutating_target() {
+        let tmp_dir = std::env::temp_dir().join(format!("dram_symlink_test_{}", Uuid::new_v4()));
+        fs::create_dir_all(&tmp_dir).unwrap();
+        let target = tmp_dir.join("sensitive_target.txt");
+        let link = tmp_dir.join("project.dram");
+        fs::write(&target, b"ORIGINAL_PROTECTED").unwrap();
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+
+        write_atomic_bytes(&link, b"NEW_DATA").unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"ORIGINAL_PROTECTED");
+        assert_eq!(fs::read(&link).unwrap(), b"NEW_DATA");
+        assert!(!fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink());
 
         let _ = fs::remove_dir_all(&tmp_dir);
     }
