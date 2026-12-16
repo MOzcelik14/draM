@@ -12,6 +12,7 @@ mod panels;
 mod recovery;
 mod settings;
 mod theme;
+mod welcome;
 mod workspace;
 
 use std::path::PathBuf;
@@ -62,6 +63,7 @@ mod tests {
             include_str!("panels.rs"),
             include_str!("recovery.rs"),
             include_str!("settings.rs"),
+            include_str!("welcome.rs"),
             include_str!("workspace.rs"),
         ];
         for src in sources {

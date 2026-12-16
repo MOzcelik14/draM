@@ -223,4 +223,20 @@ spell-no-suggestions = (Öneri yok)
 
 notes-attach-image = Görsel Ekle...
 notes-remove-image = Görseli Kaldır
-notes-preview-title = Referans Görseli
+notes-preview-title = Referans Görsel
+
+welcome-greeting = Tekrar hoş geldiniz.
+welcome-subtitle = Yeni sahneye hazır. Bir şablonla başlayın ya da kaldığınız yerden devam edin.
+welcome-new-project = Yeni Proje
+welcome-open-project = Mevcut Projeyi Aç
+welcome-import-screenplay = Senaryo İçe Aktar
+welcome-templates-heading = Proje Şablonları
+welcome-template-feature-desc = Perde ayrımları, sahne başlıkları ve aksiyon yapısıyla üç perdeli uzun metraj taslağı.
+welcome-template-short-desc = Kısa film ve festival projeleri için yalın, tek perdeli başlangıç yapısı.
+welcome-template-series-desc = Teaser ve çoklu perde düzeniyle dizi bölümleri için hazırlanmış şablon.
+welcome-recent-heading = Son Projeler
+welcome-recent-empty = Bir proje açtığınızda veya kaydettiğinizde son çalışmalarınız burada listelenir.
+welcome-recent-missing = Bulunamadı
+welcome-recent-modified = Değiştirilme: { $date }
+welcome-recovery-banner = Önceki oturumdan kaydedilmemiş bir kurtarma anlık görüntüsü bulundu.
+welcome-menu-hub = Proje Merkezi...i

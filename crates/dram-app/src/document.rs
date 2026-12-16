@@ -40,6 +40,7 @@ impl DramApp {
         self.current_path = None;
         self.dirty = false;
         self.pagination_dirty = true;
+        self.show_welcome = false;
         self.status_error = None;
     }
 
@@ -49,6 +50,7 @@ impl DramApp {
         self.editor = EditorState::default();
         self.current_path = None;
         self.mark_dirty();
+        self.show_welcome = false;
         self.status_error = None;
     }
 
@@ -65,6 +67,7 @@ impl DramApp {
                     self.editor = EditorState::default();
                     self.current_path = None;
                     self.mark_dirty();
+                    self.show_welcome = false;
                     self.status_error = None;
                     self.push_recent_file(path);
                 }
@@ -81,6 +84,7 @@ impl DramApp {
                     self.editor = EditorState::default();
                     self.current_path = None;
                     self.mark_dirty();
+                    self.show_welcome = false;
                     self.status_error = None;
                     self.push_recent_file(path);
                 }
@@ -97,6 +101,7 @@ impl DramApp {
                     self.editor = EditorState::default();
                     self.current_path = None;
                     self.mark_dirty();
+                    self.show_welcome = false;
                     self.status_error = None;
                     self.push_recent_file(path);
                 }
@@ -119,6 +124,7 @@ impl DramApp {
                     self.current_path = Some(path.to_path_buf());
                     self.dirty = false;
                     self.pagination_dirty = true;
+                    self.show_welcome = false;
                     self.status_error = None;
                     self.push_recent_file(path);
                 }
@@ -197,6 +203,7 @@ impl DramApp {
                 self.editor = EditorState::default();
                 self.current_path = None;
                 self.mark_dirty();
+                self.show_welcome = false;
                 self.status_error = None;
             }
             Err(err) => {
@@ -263,6 +270,7 @@ impl DramApp {
                 self.editor = EditorState::default();
                 self.current_path = None;
                 self.mark_dirty();
+                self.show_welcome = false;
                 self.status_error = None;
             }
             Err(err) => {
@@ -307,6 +315,7 @@ impl DramApp {
                 self.editor = EditorState::default();
                 self.current_path = None;
                 self.mark_dirty();
+                self.show_welcome = false;
                 self.status_error = None;
             }
             Err(err) => {

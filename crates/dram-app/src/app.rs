@@ -89,6 +89,7 @@ pub(crate) struct DramApp {
     pub(crate) spellchecker: BuiltinSpellChecker,
     pub(crate) asset_textures: HashMap<String, egui::TextureHandle>,
     pub(crate) preview_asset_path: Option<String>,
+    pub(crate) show_welcome: bool,
 }
 
 impl DramApp {
@@ -155,15 +156,25 @@ impl DramApp {
             spellchecker,
             asset_textures: HashMap::new(),
             preview_asset_path: None,
+            show_welcome: true,
         };
         if let Some(path) = initial_file {
             app.open_path(&path);
         }
         if let Ok(view) = std::env::var("DRAM_INITIAL_VIEW") {
             match view.as_str() {
-                "beat-board" => app.view_mode = ViewMode::BeatBoard,
-                "title-page" => app.show_title_page_editor = true,
-                "reports" => app.show_reports_dialog = true,
+                "beat-board" => {
+                    app.view_mode = ViewMode::BeatBoard;
+                    app.show_welcome = false;
+                }
+                "title-page" => {
+                    app.show_title_page_editor = true;
+                    app.show_welcome = false;
+                }
+                "reports" => {
+                    app.show_reports_dialog = true;
+                    app.show_welcome = false;
+                }
                 _ => {}
             }
         }
@@ -236,6 +247,14 @@ impl eframe::App for DramApp {
 
         self.handle_global_shortcuts(ctx);
 
+        if self.show_welcome {
+            self.show_welcome_screen(ctx);
+            self.show_shortcuts_window(ctx);
+            self.show_about_window(ctx);
+            self.show_unsaved_close_window(ctx);
+            return;
+        }
+
         // Top menu bar & element toolbar (hidden in focus mode)
         if !self.focus_mode {
             let bar_frame = egui::Frame::side_top_panel(&ctx.style())
@@ -247,6 +266,11 @@ impl eframe::App for DramApp {
                         theme::draw_logo_mark(ui, 18.0);
                         ui.add_space(4.0);
                         ui.menu_button(self.i18n.t("menu-file"), |ui| {
+                            if ui.button(self.i18n.t("welcome-menu-hub")).clicked() {
+                                self.show_welcome = true;
+                                ui.close_menu();
+                            }
+                            ui.separator();
                             if ui.button(self.i18n.t("menu-new")).clicked() {
                                 self.new_document();
                                 ui.close_menu();

@@ -68,10 +68,38 @@ impl DramApp {
         }
     }
 
-    pub(crate) fn show_recovery_window(&mut self, ctx: &egui::Context) {
-        let Some(rec_path) = self.pending_recovery_path.clone() else {
+    pub(crate) fn recover_pending_snapshot(&mut self) {
+        let Some(rec_path) = self.pending_recovery_path.take() else {
             return;
         };
+        match load_dram(&rec_path) {
+            Ok(loaded) => {
+                self.doc = loaded;
+                self.undo.clear();
+                self.editor = EditorState::default();
+                self.mark_dirty();
+                self.show_welcome = false;
+                self.status_error = None;
+            }
+            Err(err) => {
+                let mut args = FluentArgs::new();
+                args.set("reason", err.to_string());
+                self.status_error = Some(self.i18n.t_args("error-open-failed", &args));
+            }
+        }
+        let _ = fs::remove_file(&rec_path);
+    }
+
+    pub(crate) fn discard_pending_snapshot(&mut self) {
+        if let Some(rec_path) = self.pending_recovery_path.take() {
+            let _ = fs::remove_file(&rec_path);
+        }
+    }
+
+    pub(crate) fn show_recovery_window(&mut self, ctx: &egui::Context) {
+        if self.show_welcome || self.pending_recovery_path.is_none() {
+            return;
+        }
         let mut open = true;
         egui::Window::new(self.i18n.t("recovery-title"))
             .open(&mut open)
@@ -84,27 +112,10 @@ impl DramApp {
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
                     if ui.button(self.i18n.t("btn-recover")).clicked() {
-                        match load_dram(&rec_path) {
-                            Ok(loaded) => {
-                                self.doc = loaded;
-                                self.undo.clear();
-                                self.editor = EditorState::default();
-                                self.mark_dirty();
-                                self.status_error = None;
-                            }
-                            Err(err) => {
-                                let mut args = FluentArgs::new();
-                                args.set("reason", err.to_string());
-                                self.status_error =
-                                    Some(self.i18n.t_args("error-open-failed", &args));
-                            }
-                        }
-                        let _ = fs::remove_file(&rec_path);
-                        self.pending_recovery_path = None;
+                        self.recover_pending_snapshot();
                     }
                     if ui.button(self.i18n.t("btn-discard-recovery")).clicked() {
-                        let _ = fs::remove_file(&rec_path);
-                        self.pending_recovery_path = None;
+                        self.discard_pending_snapshot();
                     }
                 });
             });
