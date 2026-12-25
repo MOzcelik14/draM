@@ -2,6 +2,13 @@
 
 Bu proje [Semantic Versioning](https://semver.org/) kurallarını takip eder.
 
+## [2026.12.2] - 2026-12-25
+
+### Bakım ve Güncellemeler
+- **Bağımlılık Güncellemeleri:** `zip` (`9.10.1`), `uuid` (`1.30.0`), `thiserror` (`2.0.24`), `tokio` (`1.55.0`), `libc` (`0.2.192`), `rustix` (`1.1.7`), `zune-jpeg` (`0.5.19`) ve `async-io` (`2.7.0`) dahil 26 uyumlu bağımlılık en güncel sürümlerine güncellendi.
+
+---
+
 ## [2026.12.1] - 2026-12-16
 
 ### Eklenenler
