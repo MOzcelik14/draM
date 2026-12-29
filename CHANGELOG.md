@@ -2,6 +2,20 @@
 
 Bu proje [Semantic Versioning](https://semver.org/) kurallarını takip eder.
 
+## [2026.12.3] - 2026-12-29
+
+### Eklenenler
+- **Sahne Kilitleme, A/B Numaralandırma ve `OMITTED` / `ÇIKARILDI`:** `SceneNumber` yapısına geriye uyumlu (`#[serde(default)]`) `omitted` alanı eklendi. Kilitli sahneler arasına yeni sahne eklendiğinde çakışma önleyici `1`, `1A`, `1B`, `2` (ilk kilitli sahneden önce `A1`) numaralandırması, Sahne Gezgini sağ tık menüsü (`Kilitle/Aç`, `Çıkarıldı İşaretle/Geri Yükle`), Biçim sekmesi sahne numarası düzenleyicisi ve *Belge* menüsünde toplu kilitleme/açma eklendi. Çıkarılan sahneler sayfalama ve PDF çıktısında `ÇIKARILDI` / `OMITTED` olarak gösterilir ve gövde satırları gizlenir.
+- **Script Sides PDF Dışa Aktarma:** Karaktere göre filtreleme, çoklu sahne seçimi, isteğe bağlı başlık sayfası ve orijinal kilitli sahne numaralarını koruma desteğiyle ayrı PDF çıktı penceresi eklendi (`extract_script_sides`).
+- **Belge İçi Snapshot & Diff:** `.dram` arşivi içinde zaman damgalı taslak kayıtları (`DocumentSnapshot`) tutma, geri yükleme/silme ve sınırlı bellekli LCS tabanlı (`diff_elements`) renkli satır farkı karşılaştırma penceresi eklendi.
+- **Komut Paleti (`Ctrl+K`) ve Karakter–Sahne Görünme Matrisi:** Uygulama komutları ve sahne atlamaları için Türkçe duyarlı `Ctrl+K` / `Cmd+K` Komut Paleti ile Raporlar penceresinde tıklanabilir *Görünme Matrisi* sekmesi eklendi.
+- **Okuma Modu (`Table Read`):** Salt okunur, ortalanmış kağıt görünümünde karakter repliklerini vurgulama ve `0.9x–1.6x` yazı boyutu ayarı sunan Okuma Modu (`ViewMode::TableRead`) eklendi.
+
+### Düzeltilenler
+- `locales/tr/main.ftl` içinde `welcome-menu-hub` satırındaki yazım hatası (`Proje Merkezi...i`) düzeltildi.
+
+---
+
 ## [2026.12.2] - 2026-12-25
 
 ### Bakım ve Güncellemeler

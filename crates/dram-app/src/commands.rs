@@ -244,20 +244,28 @@ impl DramApp {
     }
 
     pub(crate) fn handle_global_shortcuts(&mut self, ctx: &egui::Context) {
-        let (save, undo_pressed, redo_pressed, find_pressed, print_pressed, focus_pressed) = ctx
-            .input_mut(|input| {
-                let save = input.consume_key(egui::Modifiers::COMMAND, egui::Key::S);
-                let undo = input.consume_key(egui::Modifiers::COMMAND, egui::Key::Z);
-                let redo = input.consume_key(egui::Modifiers::COMMAND, egui::Key::Y)
-                    || input.consume_key(
-                        egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
-                        egui::Key::Z,
-                    );
-                let find = input.consume_key(egui::Modifiers::COMMAND, egui::Key::F);
-                let print = input.consume_key(egui::Modifiers::COMMAND, egui::Key::P);
-                let focus = input.consume_key(egui::Modifiers::NONE, egui::Key::F11);
-                (save, undo, redo, find, print, focus)
-            });
+        let (
+            save,
+            undo_pressed,
+            redo_pressed,
+            find_pressed,
+            print_pressed,
+            focus_pressed,
+            palette_pressed,
+        ) = ctx.input_mut(|input| {
+            let save = input.consume_key(egui::Modifiers::COMMAND, egui::Key::S);
+            let undo = input.consume_key(egui::Modifiers::COMMAND, egui::Key::Z);
+            let redo = input.consume_key(egui::Modifiers::COMMAND, egui::Key::Y)
+                || input.consume_key(
+                    egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+                    egui::Key::Z,
+                );
+            let find = input.consume_key(egui::Modifiers::COMMAND, egui::Key::F);
+            let print = input.consume_key(egui::Modifiers::COMMAND, egui::Key::P);
+            let focus = input.consume_key(egui::Modifiers::NONE, egui::Key::F11);
+            let palette = input.consume_key(egui::Modifiers::COMMAND, egui::Key::K);
+            (save, undo, redo, find, print, focus, palette)
+        });
 
         if save {
             self.save_current();
@@ -276,6 +284,13 @@ impl DramApp {
         }
         if focus_pressed {
             self.focus_mode = !self.focus_mode;
+        }
+        if palette_pressed {
+            self.show_command_palette = !self.show_command_palette;
+            if self.show_command_palette {
+                self.palette_query.clear();
+                self.palette_focus_pending = true;
+            }
         }
     }
 }

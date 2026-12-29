@@ -307,10 +307,211 @@ fn parse_scene_heading(raw: &str, lang: ScriptLanguage) -> ParsedHeading {
     }
 }
 
+/// Options for extracting production Script Sides from a [`Document`].
+#[derive(Debug, Clone, Default)]
+pub struct SidesOptions {
+    /// Element indices of `SceneHeading` elements to include.
+    /// When empty and `character_filter` is set, all scenes containing that character are included.
+    pub scene_indices: Vec<usize>,
+    /// Optional character name filter (Turkish-aware uppercase matching, extensions stripped).
+    pub character_filter: Option<String>,
+    /// Whether to keep a lightweight title page indicating the sides selection.
+    pub include_title_page: bool,
+    /// Optional subtitle placed on the sides title page (e.g., `"SIDES — AYŞE"`).
+    pub title_suffix: Option<String>,
+}
+
+/// Summary metadata for a scene, used in Script Sides selection UI.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SceneSummary {
+    /// Element index of the `SceneHeading` in `doc.elements`.
+    pub start_index: usize,
+    /// Exclusive end element index of this scene.
+    pub end_index: usize,
+    /// Display scene number (e.g. `"12A"`), if assigned.
+    pub number: Option<String>,
+    /// Whether the scene number is locked.
+    pub locked: bool,
+    /// Whether the scene is marked omitted.
+    pub omitted: bool,
+    /// Raw scene heading text.
+    pub heading: String,
+    /// Distinct normalized character names speaking in this scene.
+    pub characters: Vec<String>,
+}
+
+/// Returns ordered scene summaries for Script Sides selection and filtering.
+#[must_use]
+pub fn list_scenes_for_sides(doc: &Document) -> Vec<SceneSummary> {
+    let lang = doc.settings.script_language;
+    let mut scenes: Vec<SceneSummary> = Vec::new();
+    let mut seen_chars: HashSet<String> = HashSet::new();
+
+    for (idx, el) in doc.elements.iter().enumerate() {
+        match el.kind {
+            ElementType::SceneHeading => {
+                if let Some(prev) = scenes.last_mut() {
+                    prev.end_index = idx;
+                }
+                seen_chars.clear();
+                let (number, locked, omitted) = match &el.scene_number {
+                    Some(sn) => (Some(sn.value.clone()), sn.locked, sn.omitted),
+                    None => (None, false, false),
+                };
+                scenes.push(SceneSummary {
+                    start_index: idx,
+                    end_index: doc.elements.len(),
+                    number,
+                    locked,
+                    omitted,
+                    heading: el.plain_text(),
+                    characters: Vec::new(),
+                });
+            }
+            ElementType::Character => {
+                if let Some(cur) = scenes.last_mut() {
+                    let raw = el.plain_text();
+                    let normalized =
+                        to_upper_for_lang(strip_character_extension(&raw).trim(), lang);
+                    if !normalized.is_empty() && seen_chars.insert(normalized.clone()) {
+                        cur.characters.push(normalized);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    scenes
+}
+
+/// Builds a standalone [`Document`] containing only the selected scenes (Script Sides)
+/// suitable for direct rendering with `dram-pdf`.
+///
+/// Scene numbers are preserved and locked so actor/crew sides match the shooting script.
+#[must_use]
+pub fn extract_script_sides(doc: &Document, options: &SidesOptions) -> Document {
+    let lang = doc.settings.script_language;
+    let scenes = list_scenes_for_sides(doc);
+    let selected_set: HashSet<usize> = options.scene_indices.iter().copied().collect();
+    let char_filter = options
+        .character_filter
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| to_upper_for_lang(strip_character_extension(s).trim(), lang));
+
+    let mut out = doc.clone();
+    out.elements.clear();
+    out.settings.show_scene_numbers = true;
+
+    if options.include_title_page {
+        if let Some(suffix) = options
+            .title_suffix
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            if out.title_page.source.trim().is_empty() {
+                out.title_page.source = suffix.to_string();
+            } else {
+                out.title_page.source = format!("{}\n{suffix}", out.title_page.source);
+            }
+        }
+    } else {
+        out.title_page = crate::model::TitlePage::default();
+    }
+
+    for scene in scenes {
+        let matches_explicit = selected_set.contains(&scene.start_index);
+        let matches_character = char_filter
+            .as_ref()
+            .is_some_and(|name| scene.characters.iter().any(|c| c == name));
+
+        let include = if !selected_set.is_empty() {
+            matches_explicit
+        } else if char_filter.is_some() {
+            matches_character && !scene.omitted
+        } else {
+            !scene.omitted
+        };
+
+        if !include {
+            continue;
+        }
+
+        for el in &doc.elements[scene.start_index..scene.end_index] {
+            let mut cloned = el.clone();
+            if cloned.kind == ElementType::SceneHeading {
+                if let Some(sn) = &mut cloned.scene_number {
+                    sn.locked = true;
+                }
+            }
+            out.elements.push(cloned);
+        }
+    }
+
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::model::Element;
+
+    #[test]
+    fn extract_script_sides_filters_by_character_and_preserves_scene_numbers() {
+        let mut doc = Document::new(ScriptLanguage::Tr);
+        let mut s1 = Element::new(ElementType::SceneHeading, "İÇ. KAFE - GÜN");
+        s1.scene_number = Some(crate::model::SceneNumber {
+            value: "12".to_string(),
+            locked: true,
+            omitted: false,
+        });
+        let mut s2 = Element::new(ElementType::SceneHeading, "DIŞ. SOKAK - GECE");
+        s2.scene_number = Some(crate::model::SceneNumber {
+            value: "12A".to_string(),
+            locked: true,
+            omitted: false,
+        });
+        let mut s3 = Element::new(ElementType::SceneHeading, "İÇ. OFİS - GÜN");
+        s3.scene_number = Some(crate::model::SceneNumber {
+            value: "13".to_string(),
+            locked: true,
+            omitted: true,
+        });
+
+        doc.elements = vec![
+            s1,
+            Element::new(ElementType::Character, "AYŞE (D.S.)"),
+            Element::new(ElementType::Dialogue, "Merhaba."),
+            s2,
+            Element::new(ElementType::Character, "MEHMET"),
+            Element::new(ElementType::Dialogue, "Gidiyorum."),
+            s3,
+            Element::new(ElementType::Character, "AYŞE"),
+            Element::new(ElementType::Dialogue, "Bekle."),
+        ];
+
+        let sides = extract_script_sides(
+            &doc,
+            &SidesOptions {
+                scene_indices: Vec::new(),
+                character_filter: Some("ayşe".to_string()),
+                include_title_page: false,
+                title_suffix: None,
+            },
+        );
+
+        let headings: Vec<&str> = sides
+            .elements
+            .iter()
+            .filter(|e| e.kind == ElementType::SceneHeading)
+            .filter_map(|e| e.scene_number.as_ref().map(|s| s.value.as_str()))
+            .collect();
+        assert_eq!(headings, vec!["12"]);
+        assert!(sides.settings.show_scene_numbers);
+    }
 
     #[test]
     fn breakdown_counts_turkish_scenes_characters_and_exports_csv() {

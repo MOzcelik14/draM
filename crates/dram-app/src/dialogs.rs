@@ -2,7 +2,11 @@
 
 use std::fs;
 
-use dram_core::{breakdown_to_csv, generate_breakdown, LayoutProfile};
+use dram_core::{
+    breakdown_to_csv, diff_elements, extract_script_sides, generate_breakdown,
+    list_scenes_for_sides, DiffKind, LayoutProfile, SidesOptions,
+};
+use dram_pdf::export_pdf_file;
 use dram_print::{
     list_printers, open_pdf_in_default_viewer, print_document, render_temp_pdf, PrintError,
 };
@@ -520,6 +524,15 @@ impl DramApp {
                     {
                         self.report_tab = ReportTab::Locations;
                     }
+                    if ui
+                        .selectable_label(
+                            self.report_tab == ReportTab::Matrix,
+                            self.i18n.t("reports-tab-matrix"),
+                        )
+                        .clicked()
+                    {
+                        self.report_tab = ReportTab::Matrix;
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button(self.i18n.t("reports-export-csv")).clicked() {
                             if let Some(mut path) = rfd::FileDialog::new()
@@ -603,12 +616,845 @@ impl DramApp {
                                     }
                                 });
                         }
+                        ReportTab::Matrix => {
+                            let scenes = list_scenes_for_sides(&self.doc);
+                            let char_names: Vec<&str> = breakdown
+                                .characters
+                                .iter()
+                                .map(|c| c.name.as_str())
+                                .collect();
+                            if scenes.is_empty() || char_names.is_empty() {
+                                ui.label(
+                                    egui::RichText::new(self.i18n.t("reports-matrix-empty")).weak(),
+                                );
+                            } else {
+                                egui::ScrollArea::horizontal()
+                                    .id_salt("reports_matrix_hscroll")
+                                    .show(ui, |ui| {
+                                        egui::Grid::new("reports_matrix_grid")
+                                            .num_columns(1 + char_names.len())
+                                            .striped(true)
+                                            .spacing([12.0, 5.0])
+                                            .show(ui, |ui| {
+                                                ui.strong(self.i18n.t("reports-col-scene"));
+                                                for name in &char_names {
+                                                    ui.strong(*name);
+                                                }
+                                                ui.end_row();
+
+                                                for s in &scenes {
+                                                    let prefix = s
+                                                        .number
+                                                        .as_ref()
+                                                        .map(|n| format!("{n}. "))
+                                                        .unwrap_or_default();
+                                                    let short: String =
+                                                        s.heading.trim().chars().take(26).collect();
+                                                    let mut label_text = format!("{prefix}{short}");
+                                                    if s.omitted {
+                                                        label_text.push_str(" [");
+                                                        label_text.push_str(
+                                                            &self.i18n.t("scene-omitted-badge"),
+                                                        );
+                                                        label_text.push(']');
+                                                    }
+                                                    let rt = if s.omitted {
+                                                        egui::RichText::new(label_text)
+                                                            .small()
+                                                            .weak()
+                                                    } else {
+                                                        egui::RichText::new(label_text).small()
+                                                    };
+                                                    if ui
+                                                        .add(egui::Button::new(rt).frame(false))
+                                                        .clicked()
+                                                    {
+                                                        self.editor.focused_index = s.start_index;
+                                                        self.editor.pending_focus =
+                                                            Some(s.start_index);
+                                                        self.view_mode =
+                                                            crate::app::ViewMode::Editor;
+                                                    }
+                                                    for name in &char_names {
+                                                        let present =
+                                                            s.characters.iter().any(|c| c == *name);
+                                                        if present {
+                                                            ui.label(
+                                                                egui::RichText::new("■")
+                                                                    .color(theme::ACCENT_CRIMSON)
+                                                                    .strong(),
+                                                            );
+                                                        } else {
+                                                            ui.label(
+                                                                egui::RichText::new("·").weak(),
+                                                            );
+                                                        }
+                                                    }
+                                                    ui.end_row();
+                                                }
+                                            });
+                                    });
+                            }
+                        }
                     });
             });
 
         if !open {
             self.show_reports_dialog = false;
             self.report_status = None;
+        }
+    }
+
+    pub(crate) fn open_sides_dialog(&mut self, initial_scene: Option<usize>) {
+        self.sides_selected_scenes.clear();
+        self.sides_character_filter.clear();
+        self.sides_status = None;
+        if let Some(scene_idx) = initial_scene {
+            self.sides_selected_scenes.insert(scene_idx);
+        } else {
+            for scene in list_scenes_for_sides(&self.doc) {
+                if !scene.omitted {
+                    self.sides_selected_scenes.insert(scene.start_index);
+                }
+            }
+        }
+        self.show_sides_dialog = true;
+    }
+
+    pub(crate) fn show_sides_window(&mut self, ctx: &egui::Context) {
+        if !self.show_sides_dialog {
+            return;
+        }
+        let scenes = list_scenes_for_sides(&self.doc);
+        let breakdown = generate_breakdown(&self.doc);
+        let mut open = self.show_sides_dialog;
+        let mut close_clicked = false;
+
+        egui::Window::new(self.i18n.t("sides-dialog-title"))
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(true)
+            .default_width(540.0)
+            .default_height(460.0)
+            .show(ctx, |ui| {
+                ui.label(
+                    egui::RichText::new(self.i18n.t("sides-dialog-desc"))
+                        .small()
+                        .weak(),
+                );
+                ui.add_space(6.0);
+
+                ui.horizontal(|ui| {
+                    ui.label(self.i18n.t("sides-character-filter"));
+                    let selected_label = if self.sides_character_filter.is_empty() {
+                        self.i18n.t("sides-all-characters")
+                    } else {
+                        self.sides_character_filter.clone()
+                    };
+                    egui::ComboBox::from_id_salt("sides_char_combo")
+                        .selected_text(selected_label)
+                        .width(200.0)
+                        .show_ui(ui, |ui| {
+                            if ui
+                                .selectable_label(
+                                    self.sides_character_filter.is_empty(),
+                                    self.i18n.t("sides-all-characters"),
+                                )
+                                .clicked()
+                            {
+                                self.sides_character_filter.clear();
+                            }
+                            for ch in &breakdown.characters {
+                                if ui
+                                    .selectable_label(
+                                        self.sides_character_filter == ch.name,
+                                        &ch.name,
+                                    )
+                                    .clicked()
+                                {
+                                    self.sides_character_filter = ch.name.clone();
+                                    self.sides_selected_scenes.clear();
+                                    for s in &scenes {
+                                        if !s.omitted && s.characters.iter().any(|c| c == &ch.name)
+                                        {
+                                            self.sides_selected_scenes.insert(s.start_index);
+                                        }
+                                    }
+                                }
+                            }
+                        });
+                });
+
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    if ui.button(self.i18n.t("sides-select-all")).clicked() {
+                        self.sides_selected_scenes.clear();
+                        for s in &scenes {
+                            if !s.omitted {
+                                self.sides_selected_scenes.insert(s.start_index);
+                            }
+                        }
+                    }
+                    if ui.button(self.i18n.t("sides-select-none")).clicked() {
+                        self.sides_selected_scenes.clear();
+                    }
+                    ui.checkbox(
+                        &mut self.sides_include_title_page,
+                        self.i18n.t("sides-include-title-page"),
+                    );
+                });
+
+                ui.separator();
+
+                let list_h = (ui.available_height() - 56.0).max(120.0);
+                egui::ScrollArea::vertical()
+                    .id_salt("sides_scene_scroll")
+                    .max_height(list_h)
+                    .show(ui, |ui| {
+                        for s in &scenes {
+                            let mut checked = self.sides_selected_scenes.contains(&s.start_index);
+                            let prefix = s
+                                .number
+                                .as_ref()
+                                .map(|n| format!("{n}. "))
+                                .unwrap_or_default();
+                            let mut title = format!(
+                                "{prefix}{}",
+                                if s.heading.trim().is_empty() {
+                                    "..."
+                                } else {
+                                    s.heading.trim()
+                                }
+                            );
+                            if s.locked {
+                                title.push_str(" [L]");
+                            }
+                            if s.omitted {
+                                title.push_str(" [");
+                                title.push_str(&self.i18n.t("scene-omitted-badge"));
+                                title.push(']');
+                            }
+                            let label = if s.omitted {
+                                egui::RichText::new(title).weak()
+                            } else {
+                                egui::RichText::new(title)
+                            };
+                            if ui.checkbox(&mut checked, label).changed() {
+                                if checked {
+                                    self.sides_selected_scenes.insert(s.start_index);
+                                } else {
+                                    self.sides_selected_scenes.remove(&s.start_index);
+                                }
+                            }
+                        }
+                    });
+
+                ui.separator();
+
+                ui.horizontal(|ui| {
+                    let mut count_args = FluentArgs::new();
+                    count_args.set("count", self.sides_selected_scenes.len());
+                    ui.label(
+                        egui::RichText::new(self.i18n.t_args("sides-selected-count", &count_args))
+                            .small()
+                            .weak(),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button(self.i18n.t("btn-close")).clicked() {
+                            close_clicked = true;
+                        }
+                        let can_export = !self.sides_selected_scenes.is_empty();
+                        if ui
+                            .add_enabled(
+                                can_export,
+                                egui::Button::new(self.i18n.t("sides-export-btn")),
+                            )
+                            .clicked()
+                        {
+                            self.export_sides_pdf();
+                        }
+                    });
+                });
+
+                if let Some(status) = &self.sides_status {
+                    ui.label(egui::RichText::new(status).small().weak());
+                }
+            });
+
+        if !open || close_clicked {
+            self.show_sides_dialog = false;
+            self.sides_status = None;
+        }
+    }
+
+    fn export_sides_pdf(&mut self) {
+        let default_name = if self.sides_character_filter.is_empty() {
+            "sides.pdf".to_string()
+        } else {
+            let safe: String = self
+                .sides_character_filter
+                .chars()
+                .map(|c| {
+                    if c.is_alphanumeric() || c == '-' || c == '_' {
+                        c
+                    } else {
+                        '_'
+                    }
+                })
+                .collect();
+            format!("sides_{safe}.pdf")
+        };
+        let Some(mut path) = rfd::FileDialog::new()
+            .add_filter("PDF", &["pdf"])
+            .set_file_name(&default_name)
+            .save_file()
+        else {
+            return;
+        };
+        if path.extension().is_none() {
+            path.set_extension("pdf");
+        }
+        let mut scene_indices: Vec<usize> = self.sides_selected_scenes.iter().copied().collect();
+        scene_indices.sort_unstable();
+        let title_suffix = if self.sides_character_filter.is_empty() {
+            Some(self.i18n.t("sides-title-suffix-generic"))
+        } else {
+            let mut args = FluentArgs::new();
+            args.set("name", self.sides_character_filter.clone());
+            Some(self.i18n.t_args("sides-title-suffix-character", &args))
+        };
+        let sides_doc = extract_script_sides(
+            &self.doc,
+            &SidesOptions {
+                scene_indices,
+                character_filter: (!self.sides_character_filter.is_empty())
+                    .then(|| self.sides_character_filter.clone()),
+                include_title_page: self.sides_include_title_page,
+                title_suffix,
+            },
+        );
+        let profile = LayoutProfile::for_page_size(sides_doc.settings.page_size);
+        match export_pdf_file(&path, &sides_doc, &profile) {
+            Ok(()) => {
+                self.sides_status = Some(self.i18n.t("sides-export-ok"));
+                self.status_error = None;
+            }
+            Err(err) => {
+                let mut args = FluentArgs::new();
+                args.set("reason", err.to_string());
+                self.sides_status = Some(self.i18n.t_args("error-pdf-failed", &args));
+            }
+        }
+    }
+
+    pub(crate) fn show_snapshots_window(&mut self, ctx: &egui::Context) {
+        if !self.show_snapshots_dialog {
+            return;
+        }
+        let mut open = self.show_snapshots_dialog;
+        let mut close_clicked = false;
+        let mut restore_req: Option<uuid::Uuid> = None;
+        let mut delete_req: Option<uuid::Uuid> = None;
+
+        egui::Window::new(self.i18n.t("snapshots-dialog-title"))
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(true)
+            .default_width(820.0)
+            .default_height(520.0)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(self.i18n.t("snapshots-label-input"));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.snapshot_label_input)
+                            .desired_width(240.0)
+                            .hint_text(self.i18n.t("snapshots-label-hint")),
+                    );
+                    if ui.button(self.i18n.t("snapshots-create-btn")).clicked() {
+                        let label = std::mem::take(&mut self.snapshot_label_input);
+                        let id = self.doc.create_snapshot(label);
+                        self.selected_snapshot_id = Some(id);
+                        self.mark_dirty();
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.checkbox(
+                            &mut self.diff_only_changes,
+                            self.i18n.t("snapshots-only-changes"),
+                        );
+                    });
+                });
+
+                ui.separator();
+
+                let body_h = (ui.available_height() - 36.0).max(200.0);
+                ui.horizontal_top(|ui| {
+                    // Left column: snapshot list
+                    ui.vertical(|ui| {
+                        ui.set_width(250.0);
+                        ui.strong(self.i18n.t("snapshots-list-heading"));
+                        ui.add_space(4.0);
+                        egui::ScrollArea::vertical()
+                            .id_salt("snapshots_list_scroll")
+                            .max_height(body_h - 24.0)
+                            .show(ui, |ui| {
+                                if self.doc.snapshots.is_empty() {
+                                    ui.label(
+                                        egui::RichText::new(self.i18n.t("snapshots-empty"))
+                                            .small()
+                                            .weak(),
+                                    );
+                                } else {
+                                    for snap in self.doc.snapshots.iter().rev() {
+                                        let is_sel = self.selected_snapshot_id == Some(snap.id);
+                                        let fill = if is_sel {
+                                            theme::ACCENT_CRIMSON_DARK
+                                        } else {
+                                            ui.visuals().faint_bg_color
+                                        };
+                                        let resp = egui::Frame::new()
+                                            .fill(fill)
+                                            .corner_radius(egui::CornerRadius::same(4))
+                                            .inner_margin(egui::Margin::symmetric(8, 6))
+                                            .show(ui, |ui| {
+                                                ui.set_width(ui.available_width());
+                                                let title_color = if is_sel {
+                                                    egui::Color32::WHITE
+                                                } else {
+                                                    ui.visuals().text_color()
+                                                };
+                                                let sub_color = if is_sel {
+                                                    egui::Color32::from_rgb(240, 222, 222)
+                                                } else {
+                                                    ui.visuals().weak_text_color()
+                                                };
+                                                ui.label(
+                                                    egui::RichText::new(&snap.label)
+                                                        .strong()
+                                                        .color(title_color),
+                                                );
+                                                ui.label(
+                                                    egui::RichText::new(format!(
+                                                        "{}  ({})",
+                                                        snap.created_at.format("%Y-%m-%d %H:%M"),
+                                                        snap.elements.len()
+                                                    ))
+                                                    .small()
+                                                    .color(sub_color),
+                                                );
+                                                ui.add_space(4.0);
+                                                ui.horizontal(|ui| {
+                                                    if ui
+                                                        .small_button(
+                                                            self.i18n.t("snapshots-restore-btn"),
+                                                        )
+                                                        .clicked()
+                                                    {
+                                                        restore_req = Some(snap.id);
+                                                    }
+                                                    if ui
+                                                        .small_button(
+                                                            self.i18n.t("snapshots-delete-btn"),
+                                                        )
+                                                        .clicked()
+                                                    {
+                                                        delete_req = Some(snap.id);
+                                                    }
+                                                });
+                                            })
+                                            .response
+                                            .interact(egui::Sense::click());
+                                        if resp.clicked() {
+                                            self.selected_snapshot_id = Some(snap.id);
+                                        }
+                                        ui.add_space(4.0);
+                                    }
+                                }
+                            });
+                    });
+
+                    ui.separator();
+
+                    // Right column: diff against current document
+                    ui.vertical(|ui| {
+                        let Some(sel_id) = self.selected_snapshot_id else {
+                            ui.label(
+                                egui::RichText::new(self.i18n.t("snapshots-select-prompt")).weak(),
+                            );
+                            return;
+                        };
+                        let Some(snap) = self.doc.snapshots.iter().find(|s| s.id == sel_id) else {
+                            return;
+                        };
+                        let diff = diff_elements(&snap.elements, &self.doc.elements);
+                        let mut stats_args = FluentArgs::new();
+                        stats_args.set("added", diff.added);
+                        stats_args.set("removed", diff.removed);
+                        stats_args.set("unchanged", diff.unchanged);
+                        ui.label(
+                            egui::RichText::new(
+                                self.i18n.t_args("snapshots-diff-stats", &stats_args),
+                            )
+                            .strong(),
+                        );
+                        ui.add_space(4.0);
+                        egui::ScrollArea::vertical()
+                            .id_salt("snapshots_diff_scroll")
+                            .max_height(body_h - 24.0)
+                            .show(ui, |ui| {
+                                let mut shown_any = false;
+                                for line in &diff.lines {
+                                    if self.diff_only_changes && line.kind == DiffKind::Unchanged {
+                                        continue;
+                                    }
+                                    shown_any = true;
+                                    let (prefix, bg, fg) = match line.kind {
+                                        DiffKind::Added => (
+                                            "+ ",
+                                            egui::Color32::from_rgba_unmultiplied(46, 125, 76, 48),
+                                            egui::Color32::from_rgb(130, 225, 160),
+                                        ),
+                                        DiffKind::Removed => (
+                                            "- ",
+                                            egui::Color32::from_rgba_unmultiplied(168, 52, 52, 52),
+                                            egui::Color32::from_rgb(245, 145, 145),
+                                        ),
+                                        DiffKind::Unchanged => (
+                                            "  ",
+                                            egui::Color32::TRANSPARENT,
+                                            ui.visuals().weak_text_color(),
+                                        ),
+                                    };
+                                    egui::Frame::new()
+                                        .fill(bg)
+                                        .inner_margin(egui::Margin::symmetric(6, 2))
+                                        .show(ui, |ui| {
+                                            ui.set_width(ui.available_width());
+                                            ui.label(
+                                                egui::RichText::new(format!(
+                                                    "{prefix}{}",
+                                                    line.text
+                                                ))
+                                                .monospace()
+                                                .color(fg),
+                                            );
+                                        });
+                                }
+                                if !shown_any {
+                                    ui.label(
+                                        egui::RichText::new(self.i18n.t("snapshots-no-changes"))
+                                            .weak(),
+                                    );
+                                }
+                            });
+                    });
+                });
+
+                ui.separator();
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button(self.i18n.t("btn-close")).clicked() {
+                        close_clicked = true;
+                    }
+                });
+            });
+
+        if let Some(id) = restore_req {
+            if self.doc.restore_snapshot(id) {
+                self.undo.clear();
+                self.editor.focused_index = 0;
+                self.mark_dirty();
+            }
+        }
+        if let Some(id) = delete_req {
+            if self.doc.delete_snapshot(id) {
+                if self.selected_snapshot_id == Some(id) {
+                    self.selected_snapshot_id = self.doc.snapshots.last().map(|s| s.id);
+                }
+                self.mark_dirty();
+            }
+        }
+        if !open || close_clicked {
+            self.show_snapshots_dialog = false;
+        }
+    }
+
+    pub(crate) fn show_command_palette_window(&mut self, ctx: &egui::Context) {
+        if !self.show_command_palette {
+            return;
+        }
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.show_command_palette = false;
+            return;
+        }
+
+        enum PaletteAction {
+            NewDoc,
+            OpenDram,
+            Save,
+            ExportPdf,
+            ExportSides,
+            OpenPrint,
+            OpenSnapshots,
+            OpenReports,
+            OpenMatrix,
+            OpenTitlePage,
+            OpenFind,
+            ToggleFocus,
+            ToggleBeatBoard,
+            ToggleTableRead,
+            ToggleTheme,
+            RenumberScenes,
+            LockAllScenes,
+            UnlockAllScenes,
+            OpenHub,
+            JumpToScene(usize),
+        }
+
+        let mut entries: Vec<(String, String, PaletteAction)> = vec![
+            (
+                self.i18n.t("palette-cat-cmd"),
+                self.i18n.t("menu-new"),
+                PaletteAction::NewDoc,
+            ),
+            (
+                self.i18n.t("palette-cat-cmd"),
+                self.i18n.t("menu-open"),
+                PaletteAction::OpenDram,
+            ),
+            (
+                self.i18n.t("palette-cat-cmd"),
+                self.i18n.t("menu-save"),
+                PaletteAction::Save,
+            ),
+            (
+                self.i18n.t("palette-cat-cmd"),
+                self.i18n.t("menu-export-pdf"),
+                PaletteAction::ExportPdf,
+            ),
+            (
+                self.i18n.t("palette-cat-cmd"),
+                self.i18n.t("menu-export-sides"),
+                PaletteAction::ExportSides,
+            ),
+            (
+                self.i18n.t("palette-cat-cmd"),
+                self.i18n.t("menu-print"),
+                PaletteAction::OpenPrint,
+            ),
+            (
+                self.i18n.t("palette-cat-cmd"),
+                self.i18n.t("menu-snapshots"),
+                PaletteAction::OpenSnapshots,
+            ),
+            (
+                self.i18n.t("palette-cat-cmd"),
+                self.i18n.t("menu-reports"),
+                PaletteAction::OpenReports,
+            ),
+            (
+                self.i18n.t("palette-cat-cmd"),
+                self.i18n.t("reports-tab-matrix"),
+                PaletteAction::OpenMatrix,
+            ),
+            (
+                self.i18n.t("palette-cat-cmd"),
+                self.i18n.t("menu-title-page"),
+                PaletteAction::OpenTitlePage,
+            ),
+            (
+                self.i18n.t("palette-cat-cmd"),
+                self.i18n.t("menu-find-replace"),
+                PaletteAction::OpenFind,
+            ),
+            (
+                self.i18n.t("palette-cat-cmd"),
+                self.i18n.t("focus-mode-toggle"),
+                PaletteAction::ToggleFocus,
+            ),
+            (
+                self.i18n.t("palette-cat-cmd"),
+                self.i18n.t("view-beat-board"),
+                PaletteAction::ToggleBeatBoard,
+            ),
+            (
+                self.i18n.t("palette-cat-cmd"),
+                self.i18n.t("view-table-read"),
+                PaletteAction::ToggleTableRead,
+            ),
+            (
+                self.i18n.t("palette-cat-cmd"),
+                self.i18n.t("palette-toggle-theme"),
+                PaletteAction::ToggleTheme,
+            ),
+            (
+                self.i18n.t("palette-cat-cmd"),
+                self.i18n.t("menu-renumber-scenes"),
+                PaletteAction::RenumberScenes,
+            ),
+            (
+                self.i18n.t("palette-cat-cmd"),
+                self.i18n.t("menu-lock-all-scenes"),
+                PaletteAction::LockAllScenes,
+            ),
+            (
+                self.i18n.t("palette-cat-cmd"),
+                self.i18n.t("menu-unlock-all-scenes"),
+                PaletteAction::UnlockAllScenes,
+            ),
+            (
+                self.i18n.t("palette-cat-cmd"),
+                self.i18n.t("welcome-menu-hub"),
+                PaletteAction::OpenHub,
+            ),
+        ];
+
+        for s in list_scenes_for_sides(&self.doc) {
+            let prefix = s
+                .number
+                .as_ref()
+                .map(|n| format!("{n}. "))
+                .unwrap_or_default();
+            let heading = if s.heading.trim().is_empty() {
+                "..."
+            } else {
+                s.heading.trim()
+            };
+            entries.push((
+                self.i18n.t("palette-cat-scene"),
+                format!("{prefix}{heading}"),
+                PaletteAction::JumpToScene(s.start_index),
+            ));
+        }
+
+        let needle = dram_core::text::to_lower_tr(self.palette_query.trim());
+        let filtered: Vec<(String, String, PaletteAction)> = entries
+            .into_iter()
+            .filter(|(cat, label, _)| {
+                if needle.is_empty() {
+                    return true;
+                }
+                let hay = dram_core::text::to_lower_tr(&format!("{cat} {label}"));
+                hay.contains(&needle)
+            })
+            .collect();
+
+        let mut open = self.show_command_palette;
+        let mut chosen: Option<PaletteAction> = None;
+
+        egui::Window::new(self.i18n.t("palette-title"))
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 90.0))
+            .fixed_size(egui::vec2(520.0, 340.0))
+            .show(ctx, |ui| {
+                let te = ui.add(
+                    egui::TextEdit::singleline(&mut self.palette_query)
+                        .desired_width(f32::INFINITY)
+                        .hint_text(self.i18n.t("palette-hint")),
+                );
+                if self.palette_focus_pending {
+                    te.request_focus();
+                    self.palette_focus_pending = false;
+                }
+                let enter_pressed =
+                    te.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+
+                ui.add_space(6.0);
+                ui.separator();
+
+                let mut first_action: Option<PaletteAction> = None;
+                egui::ScrollArea::vertical()
+                    .id_salt("palette_results_scroll")
+                    .max_height(265.0)
+                    .show(ui, |ui| {
+                        if filtered.is_empty() {
+                            ui.label(egui::RichText::new(self.i18n.t("palette-no-results")).weak());
+                        }
+                        for (idx, (cat, label, action)) in filtered.into_iter().enumerate() {
+                            let row = ui.horizontal(|ui| {
+                                ui.label(
+                                    egui::RichText::new(format!("[{cat}]"))
+                                        .small()
+                                        .color(theme::ACCENT_CRIMSON),
+                                );
+                                let clicked = ui
+                                    .add(egui::Button::new(egui::RichText::new(label)).frame(false))
+                                    .clicked();
+                                clicked
+                            });
+                            if idx == 0 && enter_pressed {
+                                first_action = Some(action);
+                            } else if row.inner {
+                                chosen = Some(action);
+                                break;
+                            }
+                        }
+                    });
+                if chosen.is_none() {
+                    chosen = first_action;
+                }
+            });
+
+        if !open {
+            self.show_command_palette = false;
+        }
+        if let Some(action) = chosen {
+            self.show_command_palette = false;
+            self.palette_query.clear();
+            match action {
+                PaletteAction::NewDoc => self.new_document(),
+                PaletteAction::OpenDram => self.open_dram(),
+                PaletteAction::Save => self.save_current(),
+                PaletteAction::ExportPdf => self.export_pdf(),
+                PaletteAction::ExportSides => self.open_sides_dialog(None),
+                PaletteAction::OpenPrint => self.open_print_dialog(),
+                PaletteAction::OpenSnapshots => {
+                    self.selected_snapshot_id = self.doc.snapshots.last().map(|s| s.id);
+                    self.show_snapshots_dialog = true;
+                }
+                PaletteAction::OpenReports => {
+                    self.report_tab = ReportTab::Characters;
+                    self.show_reports_dialog = true;
+                }
+                PaletteAction::OpenMatrix => {
+                    self.report_tab = ReportTab::Matrix;
+                    self.show_reports_dialog = true;
+                }
+                PaletteAction::OpenTitlePage => self.show_title_page_editor = true,
+                PaletteAction::OpenFind => self.show_find_replace = true,
+                PaletteAction::ToggleFocus => self.focus_mode = !self.focus_mode,
+                PaletteAction::ToggleBeatBoard => {
+                    self.view_mode = match self.view_mode {
+                        crate::app::ViewMode::BeatBoard => crate::app::ViewMode::Editor,
+                        _ => crate::app::ViewMode::BeatBoard,
+                    };
+                }
+                PaletteAction::ToggleTableRead => {
+                    self.view_mode = match self.view_mode {
+                        crate::app::ViewMode::TableRead => crate::app::ViewMode::Editor,
+                        _ => crate::app::ViewMode::TableRead,
+                    };
+                }
+                PaletteAction::ToggleTheme => self.dark_theme = !self.dark_theme,
+                PaletteAction::RenumberScenes => {
+                    self.doc.renumber_scenes();
+                    self.mark_dirty();
+                }
+                PaletteAction::LockAllScenes => {
+                    self.doc.lock_all_scene_numbers();
+                    self.mark_dirty();
+                }
+                PaletteAction::UnlockAllScenes => {
+                    self.doc.unlock_all_scene_numbers();
+                    self.mark_dirty();
+                }
+                PaletteAction::OpenHub => self.show_welcome = true,
+                PaletteAction::JumpToScene(idx) => {
+                    self.view_mode = crate::app::ViewMode::Editor;
+                    self.editor.focused_index = idx;
+                    self.editor.pending_focus = Some(idx);
+                }
+            }
         }
     }
 }

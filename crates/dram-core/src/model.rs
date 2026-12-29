@@ -390,6 +390,9 @@ pub struct SceneNumber {
     pub value: String,
     /// Whether the scene number is locked against automatic renumbering.
     pub locked: bool,
+    /// Whether this scene is omitted from shooting while preserving its number.
+    #[serde(default)]
+    pub omitted: bool,
 }
 
 /// Side of a dual dialogue pair.
@@ -524,6 +527,9 @@ pub struct Document {
     pub notes: Vec<Note>,
     /// Per-document settings.
     pub settings: DocumentSettings,
+    /// In-document draft snapshots for history and comparison.
+    #[serde(default)]
+    pub snapshots: Vec<crate::snapshots::DocumentSnapshot>,
     /// Embedded binary assets (e.g. reference images) keyed by archive path (`assets/<name>`).
     #[serde(skip)]
     pub assets: std::collections::BTreeMap<String, Vec<u8>>,
@@ -548,6 +554,7 @@ impl Document {
             elements: vec![Element::new(ElementType::SceneHeading, "")],
             notes: Vec::new(),
             settings,
+            snapshots: Vec::new(),
             assets: std::collections::BTreeMap::new(),
         }
     }
@@ -558,24 +565,265 @@ impl Document {
     }
 
     /// Automatically numbers all `SceneHeading` elements while preserving locked scene numbers.
+    ///
+    /// When an unlocked scene appears between two locked scenes (for example between locked `1`
+    /// and locked `2`), it receives an A/B suffix (`1A`, `1B`, ...) instead of colliding with
+    /// the locked scene number.
     pub fn renumber_scenes(&mut self) {
-        let mut counter: usize = 1;
-        for el in &mut self.elements {
-            if el.kind == ElementType::SceneHeading {
-                if let Some(existing) = &el.scene_number {
-                    if existing.locked {
-                        if let Ok(parsed) = existing.value.parse::<usize>() {
-                            counter = parsed + 1;
-                        }
-                        continue;
+        use std::collections::HashSet;
+
+        let heading_indices: Vec<usize> = self
+            .elements
+            .iter()
+            .enumerate()
+            .filter_map(|(i, el)| (el.kind == ElementType::SceneHeading).then_some(i))
+            .collect();
+
+        // Collect all locked scene number values and their leading numeric bases.
+        let mut used_values: HashSet<String> = HashSet::new();
+        let mut next_locked_base: Vec<Option<usize>> = vec![None; heading_indices.len()];
+        let mut upcoming_base: Option<usize> = None;
+
+        for (pos, &el_idx) in heading_indices.iter().enumerate().rev() {
+            next_locked_base[pos] = upcoming_base;
+            if let Some(sn) = &self.elements[el_idx].scene_number {
+                if sn.locked {
+                    used_values.insert(sn.value.trim().to_ascii_uppercase());
+                    if let Some(base) = parse_scene_base(&sn.value) {
+                        upcoming_base = Some(base);
                     }
                 }
-                el.scene_number = Some(SceneNumber {
-                    value: counter.to_string(),
-                    locked: false,
-                });
-                counter += 1;
             }
         }
+
+        let mut counter: usize = 1;
+        let mut last_base: Option<usize> = None;
+
+        for (pos, &el_idx) in heading_indices.iter().enumerate() {
+            let el = &mut self.elements[el_idx];
+            if let Some(existing) = &el.scene_number {
+                if existing.locked {
+                    if let Some(base) = parse_scene_base(&existing.value) {
+                        last_base = Some(base);
+                        if base >= counter {
+                            counter = base + 1;
+                        }
+                    }
+                    continue;
+                }
+            }
+
+            let candidate_base = counter.to_string();
+            let would_collide_with_locked = used_values.contains(&candidate_base)
+                || next_locked_base[pos].is_some_and(|locked_b| counter >= locked_b);
+
+            let assigned = if would_collide_with_locked {
+                let prefix = last_base.map_or_else(|| "A".to_string(), |b| b.to_string());
+                let mut suffix_idx = 0usize;
+                loop {
+                    let candidate = if last_base.is_some() {
+                        format!("{prefix}{}", alpha_suffix(suffix_idx))
+                    } else {
+                        format!("{prefix}{}", suffix_idx + 1)
+                    };
+                    let key = candidate.to_ascii_uppercase();
+                    if !used_values.contains(&key) {
+                        used_values.insert(key);
+                        break candidate;
+                    }
+                    suffix_idx += 1;
+                }
+            } else {
+                let val = counter.to_string();
+                used_values.insert(val.clone());
+                last_base = Some(counter);
+                counter += 1;
+                val
+            };
+
+            el.scene_number = Some(SceneNumber {
+                value: assigned,
+                locked: false,
+                omitted: false,
+            });
+        }
+    }
+
+    /// Sets the scene number value and lock flag on a `SceneHeading` element.
+    ///
+    /// Returns `true` if the element exists and is a `SceneHeading`.
+    pub fn set_scene_number(&mut self, element_index: usize, value: String, locked: bool) -> bool {
+        let Some(el) = self.elements.get_mut(element_index) else {
+            return false;
+        };
+        if el.kind != ElementType::SceneHeading {
+            return false;
+        }
+        let omitted = el.scene_number.as_ref().is_some_and(|s| s.omitted);
+        el.scene_number = Some(SceneNumber {
+            value: value.trim().to_string(),
+            locked,
+            omitted,
+        });
+        true
+    }
+
+    /// Toggles the `locked` flag on a `SceneHeading` element's scene number.
+    ///
+    /// If the document does not yet have a number on this scene, assigns scene numbers first.
+    /// Returns the new lock state, or `None` if `element_index` is not a `SceneHeading`.
+    pub fn toggle_scene_lock(&mut self, element_index: usize) -> Option<bool> {
+        if self.elements.get(element_index).map(|e| e.kind) != Some(ElementType::SceneHeading) {
+            return None;
+        }
+        if self.elements[element_index].scene_number.is_none() {
+            self.renumber_scenes();
+        }
+        let sn = self.elements[element_index].scene_number.as_mut()?;
+        sn.locked = !sn.locked;
+        Some(sn.locked)
+    }
+
+    /// Toggles the `omitted` flag on a `SceneHeading` element.
+    ///
+    /// Marking a scene as omitted automatically locks its scene number so renumbering preserves
+    /// the shooting-script gap. Returns the new omitted state, or `None` if not a `SceneHeading`.
+    pub fn toggle_scene_omitted(&mut self, element_index: usize) -> Option<bool> {
+        if self.elements.get(element_index).map(|e| e.kind) != Some(ElementType::SceneHeading) {
+            return None;
+        }
+        if self.elements[element_index].scene_number.is_none() {
+            self.renumber_scenes();
+        }
+        let sn = self.elements[element_index].scene_number.as_mut()?;
+        sn.omitted = !sn.omitted;
+        if sn.omitted {
+            sn.locked = true;
+        }
+        Some(sn.omitted)
+    }
+
+    /// Locks all `SceneHeading` numbers in the document (numbering first if needed).
+    pub fn lock_all_scene_numbers(&mut self) {
+        self.renumber_scenes();
+        self.settings.show_scene_numbers = true;
+        for el in &mut self.elements {
+            if el.kind == ElementType::SceneHeading {
+                if let Some(sn) = &mut el.scene_number {
+                    sn.locked = true;
+                }
+            }
+        }
+    }
+
+    /// Unlocks all non-omitted `SceneHeading` numbers in the document.
+    pub fn unlock_all_scene_numbers(&mut self) {
+        for el in &mut self.elements {
+            if el.kind == ElementType::SceneHeading {
+                if let Some(sn) = &mut el.scene_number {
+                    if !sn.omitted {
+                        sn.locked = false;
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn parse_scene_base(value: &str) -> Option<usize> {
+    let trimmed = value.trim();
+    let digits: String = trimmed.chars().take_while(|c| c.is_ascii_digit()).collect();
+    if digits.is_empty() {
+        None
+    } else {
+        digits.parse::<usize>().ok()
+    }
+}
+
+fn alpha_suffix(index: usize) -> String {
+    let mut n = index;
+    let mut out = String::new();
+    loop {
+        out.insert(0, (b'A' + (n % 26) as u8) as char);
+        if n < 26 {
+            break;
+        }
+        n = (n / 26) - 1;
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn renumber_scenes_assigns_ab_suffix_between_locked_scenes() {
+        let mut doc = Document::new(ScriptLanguage::Tr);
+        doc.elements = vec![
+            Element::new(ElementType::SceneHeading, "İÇ. EV - GÜN"),
+            Element::new(ElementType::SceneHeading, "DIŞ. SOKAK - GÜN"),
+            Element::new(ElementType::SceneHeading, "İÇ. KAFE - GECE"),
+        ];
+        doc.lock_all_scene_numbers();
+
+        let nums = |d: &Document| -> Vec<String> {
+            d.elements
+                .iter()
+                .filter_map(|e| e.scene_number.as_ref().map(|s| s.value.clone()))
+                .collect()
+        };
+        assert_eq!(nums(&doc), vec!["1", "2", "3"]);
+
+        // Insert two new scenes between locked 1 and locked 2.
+        doc.elements.insert(
+            1,
+            Element::new(ElementType::SceneHeading, "İÇ. MUTFAK - GÜN"),
+        );
+        doc.elements.insert(
+            2,
+            Element::new(ElementType::SceneHeading, "İÇ. KORİDOR - GÜN"),
+        );
+        doc.renumber_scenes();
+        assert_eq!(nums(&doc), vec!["1", "1A", "1B", "2", "3"]);
+    }
+
+    #[test]
+    fn renumber_scenes_inserts_before_first_locked_scene_without_collision() {
+        let mut doc = Document::new(ScriptLanguage::En);
+        doc.elements = vec![
+            Element::new(ElementType::SceneHeading, "INT. LOBBY - DAY"),
+            Element::new(ElementType::SceneHeading, "INT. OFFICE - DAY"),
+        ];
+        doc.lock_all_scene_numbers();
+        doc.elements.insert(
+            0,
+            Element::new(ElementType::SceneHeading, "EXT. STREET - DAY"),
+        );
+        doc.renumber_scenes();
+
+        let nums: Vec<String> = doc
+            .elements
+            .iter()
+            .filter_map(|e| e.scene_number.as_ref().map(|s| s.value.clone()))
+            .collect();
+        assert_eq!(nums, vec!["A1", "1", "2"]);
+    }
+
+    #[test]
+    fn omitted_scene_locks_automatically_and_unlock_all_preserves_it() {
+        let mut doc = Document::new(ScriptLanguage::En);
+        doc.elements = vec![
+            Element::new(ElementType::SceneHeading, "INT. A - DAY"),
+            Element::new(ElementType::SceneHeading, "INT. B - DAY"),
+        ];
+        assert_eq!(doc.toggle_scene_omitted(1), Some(true));
+        let sn = doc.elements[1].scene_number.as_ref().unwrap();
+        assert!(sn.omitted);
+        assert!(sn.locked);
+
+        doc.unlock_all_scene_numbers();
+        assert!(!doc.elements[0].scene_number.as_ref().unwrap().locked);
+        assert!(doc.elements[1].scene_number.as_ref().unwrap().locked);
     }
 }

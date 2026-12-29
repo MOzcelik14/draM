@@ -259,6 +259,7 @@ pub fn paginate(doc: &Document, profile: &LayoutProfile) -> PaginatedDocument {
     let max_lines = profile.lines_per_page().max(4);
     let mut blocks: Vec<WrappedBlock> = Vec::new();
     let mut prev_emitted_kind: Option<ElementType> = None;
+    let mut in_omitted_scene = false;
 
     for (idx, el) in doc.elements.iter().enumerate() {
         // Non-printing outline elements (Section, Synopsis, Note) are skipped in script pagination.
@@ -266,6 +267,13 @@ pub fn paginate(doc: &Document, profile: &LayoutProfile) -> PaginatedDocument {
             el.kind,
             ElementType::Section(_) | ElementType::Synopsis | ElementType::Note
         ) {
+            continue;
+        }
+
+        if el.kind == ElementType::SceneHeading {
+            in_omitted_scene = el.scene_number.as_ref().is_some_and(|s| s.omitted);
+        } else if in_omitted_scene {
+            // Hide elements belonging to an omitted scene from paginated/PDF output.
             continue;
         }
 
@@ -308,7 +316,15 @@ pub fn paginate(doc: &Document, profile: &LayoutProfile) -> PaginatedDocument {
         } else {
             profile.max_chars_for(el.kind)
         };
-        let mut runs = el.runs.clone();
+        let mut runs = if el.kind == ElementType::SceneHeading && in_omitted_scene {
+            let label = match doc.settings.script_language {
+                crate::model::ScriptLanguage::Tr => "ÇIKARILDI",
+                crate::model::ScriptLanguage::En => "OMITTED",
+            };
+            vec![TextRun::plain(label)]
+        } else {
+            el.runs.clone()
+        };
         if el.kind.is_uppercase_convention() {
             for r in &mut runs {
                 r.text = to_upper_for_lang(&r.text, doc.settings.script_language);
@@ -1077,5 +1093,34 @@ mod tests {
             .map(|r| r.text.as_str())
             .collect();
         assert_eq!(p2_first, "ZEYNEP (DEVAM)");
+    }
+
+    #[test]
+    fn omitted_scene_renders_marker_and_hides_body_lines() {
+        let mut doc = Document::new(crate::model::ScriptLanguage::Tr);
+        doc.settings.show_scene_numbers = true;
+        let mut s1 = Element::new(ElementType::SceneHeading, "İÇ. OFİS - GÜN");
+        s1.scene_number = Some(crate::model::SceneNumber {
+            value: "12".to_string(),
+            locked: true,
+            omitted: true,
+        });
+        doc.elements = vec![
+            s1,
+            Element::new(ElementType::Action, "Bu satır gizlenmeli."),
+            Element::new(ElementType::SceneHeading, "DIŞ. PARK - GÜN"),
+            Element::new(ElementType::Action, "Bu satır görünmeli."),
+        ];
+
+        let paged = paginate(&doc, &LayoutProfile::for_page_size(PageSize::A4));
+        let texts: Vec<String> = paged.pages[0]
+            .lines
+            .iter()
+            .map(|l| l.runs.iter().map(|r| r.text.as_str()).collect::<String>())
+            .collect();
+        assert!(texts.iter().any(|t| t == "ÇIKARILDI"));
+        assert!(!texts.iter().any(|t| t.contains("gizlenmeli")));
+        assert!(texts.iter().any(|t| t.contains("görünmeli")));
+        assert_eq!(paged.pages[0].lines[0].scene_number.as_deref(), Some("12"));
     }
 }

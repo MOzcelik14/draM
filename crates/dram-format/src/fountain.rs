@@ -145,6 +145,7 @@ pub fn parse_fountain(input: &str, script_language: ScriptLanguage) -> Document 
                 el.scene_number = Some(SceneNumber {
                     value: num,
                     locked: false,
+                    omitted: false,
                 });
             }
             doc.elements.push(el);

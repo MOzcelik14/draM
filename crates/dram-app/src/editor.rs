@@ -250,10 +250,18 @@ impl EditorState {
                                     let scene_num = if doc.settings.show_scene_numbers
                                         && kind == ElementType::SceneHeading
                                     {
-                                        el.scene_number.as_ref().map(|s| s.value.clone())
+                                        el.scene_number.as_ref().map(|s| {
+                                            if s.locked {
+                                                format!("{}*", s.value)
+                                            } else {
+                                                s.value.clone()
+                                            }
+                                        })
                                     } else {
                                         None
                                     };
+                                    let scene_omitted = kind == ElementType::SceneHeading
+                                        && el.scene_number.as_ref().is_some_and(|s| s.omitted);
                                     let mut text = el.plain_text();
                                     let script_lang = doc.settings.script_language;
 
@@ -287,11 +295,16 @@ impl EditorState {
                                                             ui.painter().rect_filled(rect, 1.0, c);
                                                         }
                                                         if let Some(sn) = &scene_num {
+                                                            let color = if scene_omitted {
+                                                                egui::Color32::from_rgb(190, 90, 90)
+                                                            } else {
+                                                                palette.muted_text
+                                                            };
                                                             ui.label(
                                                                 egui::RichText::new(sn)
                                                                     .monospace()
                                                                     .small()
-                                                                    .color(palette.muted_text),
+                                                                    .color(color),
                                                             );
                                                         }
                                                     },

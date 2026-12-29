@@ -133,16 +133,24 @@ impl DramApp {
                         if let Some(prev) = scenes.last_mut() {
                             prev.1 = idx;
                         }
-                        let num = el
-                            .scene_number
-                            .as_ref()
-                            .map(|n| format!("{}. ", n.value))
-                            .unwrap_or_default();
+                        let (num, is_locked, is_omitted) = match &el.scene_number {
+                            Some(n) => (format!("{}. ", n.value), n.locked, n.omitted),
+                            None => (String::new(), false, false),
+                        };
+                        let mut badges = String::new();
+                        if is_locked {
+                            badges.push_str(" [L]");
+                        }
+                        if is_omitted {
+                            badges.push_str(" [");
+                            badges.push_str(&self.i18n.t("scene-omitted-badge"));
+                            badges.push(']');
+                        }
                         let heading = el.plain_text();
                         let label = if heading.trim().is_empty() {
-                            format!("{num}...")
+                            format!("{num}...{badges}")
                         } else {
-                            format!("{num}{heading}")
+                            format!("{num}{heading}{badges}")
                         };
                         let page_num = element_page_number(&self.cached_pagination, idx);
                         scenes.push((idx, self.doc.elements.len(), label, String::new(), page_num));
@@ -259,6 +267,50 @@ impl DramApp {
                                 self.editor.focused_index = *start;
                                 self.editor.pending_focus = Some(*start);
                             }
+                            let scene_start = *start;
+                            let sn_locked = self
+                                .doc
+                                .elements
+                                .get(scene_start)
+                                .and_then(|e| e.scene_number.as_ref())
+                                .is_some_and(|s| s.locked);
+                            let sn_omitted = self
+                                .doc
+                                .elements
+                                .get(scene_start)
+                                .and_then(|e| e.scene_number.as_ref())
+                                .is_some_and(|s| s.omitted);
+                            resp.response.context_menu(|ui| {
+                                let lock_label = if sn_locked {
+                                    self.i18n.t("scene-unlock-btn")
+                                } else {
+                                    self.i18n.t("scene-lock-btn")
+                                };
+                                if ui.button(lock_label).clicked() {
+                                    if self.doc.toggle_scene_lock(scene_start).is_some() {
+                                        self.doc.settings.show_scene_numbers = true;
+                                        self.mark_dirty();
+                                    }
+                                    ui.close_menu();
+                                }
+                                let omit_label = if sn_omitted {
+                                    self.i18n.t("scene-restore-btn")
+                                } else {
+                                    self.i18n.t("scene-omit-btn")
+                                };
+                                if ui.button(omit_label).clicked() {
+                                    if self.doc.toggle_scene_omitted(scene_start).is_some() {
+                                        self.doc.settings.show_scene_numbers = true;
+                                        self.mark_dirty();
+                                    }
+                                    ui.close_menu();
+                                }
+                                ui.separator();
+                                if ui.button(self.i18n.t("scene-export-sides-btn")).clicked() {
+                                    self.open_sides_dialog(Some(scene_start));
+                                    ui.close_menu();
+                                }
+                            });
                             ui.add_space(4.0);
                         }
                     });
@@ -359,6 +411,56 @@ impl DramApp {
             {
                 self.mark_dirty();
                 self.editor.pending_focus = Some(self.editor.focused_index);
+            }
+        }
+
+        if current_kind == ElementType::SceneHeading {
+            let idx = self.editor.focused_index;
+            if let Some(el) = self.doc.elements.get(idx) {
+                let mut val = el
+                    .scene_number
+                    .as_ref()
+                    .map(|s| s.value.clone())
+                    .unwrap_or_default();
+                let mut locked = el.scene_number.as_ref().is_some_and(|s| s.locked);
+                let mut omitted = el.scene_number.as_ref().is_some_and(|s| s.omitted);
+
+                ui.add_space(8.0);
+                ui.separator();
+                ui.add_space(4.0);
+                ui.label(
+                    egui::RichText::new(self.i18n.t("scene-number-heading"))
+                        .small()
+                        .strong(),
+                );
+                ui.horizontal(|ui| {
+                    let resp = ui.add(
+                        egui::TextEdit::singleline(&mut val)
+                            .desired_width(64.0)
+                            .hint_text("12A"),
+                    );
+                    if resp.changed() {
+                        self.doc.set_scene_number(idx, val.clone(), true);
+                        self.doc.settings.show_scene_numbers = true;
+                        self.mark_dirty();
+                    }
+                    if ui
+                        .checkbox(&mut locked, self.i18n.t("scene-lock-label"))
+                        .changed()
+                    {
+                        self.doc.set_scene_number(idx, val.clone(), locked);
+                        self.doc.settings.show_scene_numbers = true;
+                        self.mark_dirty();
+                    }
+                });
+                if ui
+                    .checkbox(&mut omitted, self.i18n.t("scene-omitted-label"))
+                    .changed()
+                    && self.doc.toggle_scene_omitted(idx).is_some()
+                {
+                    self.doc.settings.show_scene_numbers = true;
+                    self.mark_dirty();
+                }
             }
         }
     }

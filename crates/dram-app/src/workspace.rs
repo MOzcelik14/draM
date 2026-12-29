@@ -255,6 +255,209 @@ impl DramApp {
             self.view_mode = ViewMode::Editor;
         }
     }
+
+    pub(crate) fn show_table_read(&mut self, ui: &mut egui::Ui) {
+        let palette = theme::paper_palette(self.dark_theme);
+        let breakdown = dram_core::generate_breakdown(&self.doc);
+        let lang = self.doc.settings.script_language;
+        let highlight_target = (!self.table_read_highlight_char.is_empty())
+            .then(|| dram_core::text::to_upper_for_lang(&self.table_read_highlight_char, lang));
+
+        // Minimal read-mode control bar
+        egui::Frame::new()
+            .fill(ui.visuals().extreme_bg_color)
+            .inner_margin(egui::Margin::symmetric(20, 8))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.strong(self.i18n.t("table-read-title"));
+                    ui.separator();
+                    ui.label(self.i18n.t("table-read-highlight-label"));
+                    let selected_label = if self.table_read_highlight_char.is_empty() {
+                        self.i18n.t("table-read-highlight-none")
+                    } else {
+                        self.table_read_highlight_char.clone()
+                    };
+                    egui::ComboBox::from_id_salt("table_read_char_combo")
+                        .selected_text(selected_label)
+                        .width(170.0)
+                        .show_ui(ui, |ui| {
+                            if ui
+                                .selectable_label(
+                                    self.table_read_highlight_char.is_empty(),
+                                    self.i18n.t("table-read-highlight-none"),
+                                )
+                                .clicked()
+                            {
+                                self.table_read_highlight_char.clear();
+                            }
+                            for ch in &breakdown.characters {
+                                if ui
+                                    .selectable_label(
+                                        self.table_read_highlight_char == ch.name,
+                                        &ch.name,
+                                    )
+                                    .clicked()
+                                {
+                                    self.table_read_highlight_char = ch.name.clone();
+                                }
+                            }
+                        });
+
+                    ui.separator();
+                    ui.label(self.i18n.t("table-read-size-label"));
+                    ui.add(
+                        egui::Slider::new(&mut self.table_read_font_scale, 0.9_f32..=1.6_f32)
+                            .fixed_decimals(2)
+                            .suffix("x"),
+                    );
+
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button(self.i18n.t("table-read-exit-btn")).clicked() {
+                            self.view_mode = ViewMode::Editor;
+                        }
+                    });
+                });
+            });
+
+        let scale = self.table_read_font_scale;
+        let base_size = 15.0 * scale;
+        let page_w = (ui.available_width() - 48.0).clamp(420.0, 820.0);
+
+        egui::ScrollArea::vertical()
+            .id_salt("table_read_scroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.add_space(24.0);
+                ui.vertical_centered(|ui| {
+                    egui::Frame::new()
+                        .fill(palette.paper_bg)
+                        .stroke(egui::Stroke::new(1.0_f32, palette.paper_border))
+                        .corner_radius(egui::CornerRadius::same(4))
+                        .inner_margin(egui::Margin::symmetric(52, 48))
+                        .show(ui, |ui| {
+                            ui.set_width(page_w);
+                            let mut in_omitted = false;
+                            let mut active_char_matches = false;
+
+                            for el in &self.doc.elements {
+                                if matches!(
+                                    el.kind,
+                                    ElementType::Section(_)
+                                        | ElementType::Synopsis
+                                        | ElementType::Note
+                                ) {
+                                    continue;
+                                }
+
+                                if el.kind == ElementType::SceneHeading {
+                                    in_omitted =
+                                        el.scene_number.as_ref().is_some_and(|s| s.omitted);
+                                    active_char_matches = false;
+                                    ui.add_space(16.0);
+                                    let num = if self.doc.settings.show_scene_numbers {
+                                        el.scene_number
+                                            .as_ref()
+                                            .map(|n| format!("{}  ", n.value))
+                                            .unwrap_or_default()
+                                    } else {
+                                        String::new()
+                                    };
+                                    let body = if in_omitted {
+                                        self.i18n.t("scene-omitted-badge")
+                                    } else {
+                                        dram_core::text::to_upper_for_lang(&el.plain_text(), lang)
+                                    };
+                                    ui.label(
+                                        egui::RichText::new(format!("{num}{body}"))
+                                            .monospace()
+                                            .strong()
+                                            .size(base_size)
+                                            .color(if in_omitted {
+                                                palette.muted_text
+                                            } else {
+                                                palette.paper_ink
+                                            }),
+                                    );
+                                    ui.add_space(4.0);
+                                    continue;
+                                }
+
+                                if in_omitted {
+                                    continue;
+                                }
+
+                                if el.kind == ElementType::PageBreak {
+                                    ui.add_space(12.0);
+                                    ui.separator();
+                                    ui.add_space(12.0);
+                                    continue;
+                                }
+
+                                let raw = el.plain_text();
+                                if el.kind == ElementType::Character {
+                                    let base = raw.split('(').next().unwrap_or(&raw).trim();
+                                    let norm = dram_core::text::to_upper_for_lang(base, lang);
+                                    active_char_matches =
+                                        highlight_target.as_ref().is_some_and(|t| t == &norm);
+                                } else if !matches!(
+                                    el.kind,
+                                    ElementType::Dialogue | ElementType::Parenthetical
+                                ) {
+                                    active_char_matches = false;
+                                }
+
+                                let display_text = if el.kind.is_uppercase_convention() {
+                                    dram_core::text::to_upper_for_lang(&raw, lang)
+                                } else {
+                                    raw
+                                };
+
+                                let (indent, top_space, bold) = match el.kind {
+                                    ElementType::Character => (160.0, 12.0, true),
+                                    ElementType::Parenthetical => (125.0, 1.0, false),
+                                    ElementType::Dialogue => (88.0, 2.0, false),
+                                    ElementType::Transition => (240.0, 12.0, true),
+                                    _ => (0.0, 6.0, false),
+                                };
+
+                                ui.add_space(top_space);
+                                let bg = if active_char_matches {
+                                    egui::Color32::from_rgba_unmultiplied(185, 58, 66, 36)
+                                } else {
+                                    egui::Color32::TRANSPARENT
+                                };
+                                let stroke = if active_char_matches {
+                                    egui::Stroke::new(1.0_f32, theme::ACCENT_CRIMSON)
+                                } else {
+                                    egui::Stroke::NONE
+                                };
+                                egui::Frame::new()
+                                    .fill(bg)
+                                    .stroke(stroke)
+                                    .corner_radius(egui::CornerRadius::same(3))
+                                    .inner_margin(egui::Margin::symmetric(8, 3))
+                                    .show(ui, |ui| {
+                                        ui.horizontal(|ui| {
+                                            ui.add_space(indent);
+                                            let mut rt = egui::RichText::new(display_text)
+                                                .monospace()
+                                                .size(base_size)
+                                                .color(palette.paper_ink);
+                                            if bold {
+                                                rt = rt.strong();
+                                            }
+                                            if el.kind == ElementType::Parenthetical {
+                                                rt = rt.italics();
+                                            }
+                                            ui.label(rt);
+                                        });
+                                    });
+                            }
+                        });
+                });
+                ui.add_space(40.0);
+            });
+    }
 }
 
 /// Converts orphaned `ImeEvent::Commit` events (sent by Linux X11/ibus for Turkish keys

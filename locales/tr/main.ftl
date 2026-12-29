@@ -239,4 +239,64 @@ welcome-recent-empty = Bir proje açtığınızda veya kaydettiğinizde son çal
 welcome-recent-missing = Bulunamadı
 welcome-recent-modified = Değiştirilme: { $date }
 welcome-recovery-banner = Önceki oturumdan kaydedilmemiş bir kurtarma anlık görüntüsü bulundu.
-welcome-menu-hub = Proje Merkezi...i
+welcome-menu-hub = Proje Merkezi...
+
+# Sahne kilitleme & Script Sides
+menu-lock-all-scenes = Tüm Sahne Numaralarını Kilitle
+menu-unlock-all-scenes = Tüm Sahne Kilitlerini Aç
+menu-export-sides = Sahne/Oyuncu Seçimi (Sides PDF)...
+scene-number-heading = Sahne Numarası
+scene-lock-label = Kilitli
+scene-lock-btn = Sahne Numarasını Kilitle
+scene-unlock-btn = Sahne Kilidini Aç
+scene-omitted-label = Çıkarıldı
+scene-omitted-badge = ÇIKARILDI
+scene-omit-btn = Sahneyi Çıkarıldı İşaretle
+scene-restore-btn = Sahneyi Geri Yükle
+scene-export-sides-btn = Bu Sahne İçin Sides PDF...
+sides-dialog-title = Sahne/Oyuncu Seçimi (Sides PDF)
+sides-dialog-desc = Orijinal çekim senaryosu sahne numaralarını koruyarak ayrı PDF almak için sahne seçin veya karaktere göre filtreleyin.
+sides-character-filter = Karakter:
+sides-all-characters = Tüm Sahneler
+sides-select-all = Tümünü Seç
+sides-select-none = Seçimi Temizle
+sides-include-title-page = Başlık Sayfasını Dahil Et
+sides-selected-count = { $count } sahne seçildi
+sides-export-btn = Sides PDF Dışa Aktar
+sides-export-ok = Script Sides PDF dışa aktarıldı.
+sides-title-suffix-generic = SAHNE SEÇİMİ (SIDES)
+sides-title-suffix-character = SAHNE SEÇİMİ — { $name }
+
+# Taslak Geçmişi & Diff
+menu-snapshots = Taslak Geçmişi & Karşılaştırma...
+snapshots-dialog-title = Taslak Geçmişi ve Karşılaştırma
+snapshots-label-input = Taslak adı:
+snapshots-label-hint = örn. Taslak 1
+snapshots-create-btn = Snapshot Kaydet
+snapshots-only-changes = Yalnızca değişiklikleri göster
+snapshots-list-heading = Kayıtlı Taslaklar
+snapshots-empty = Bu projede henüz kayıtlı taslak yok.
+snapshots-restore-btn = Geri Yükle
+snapshots-delete-btn = Sil
+snapshots-select-prompt = Mevcut senaryoyla karşılaştırmak için soldan bir taslak seçin.
+snapshots-diff-stats = +{ $added } eklendi · -{ $removed } silindi · { $unchanged } aynı
+snapshots-no-changes = Bu taslak ile mevcut senaryo arasında fark yok.
+
+# Karakter-Sahne Matrisi & Komut Paleti
+reports-tab-matrix = Görünme Matrisi
+reports-col-scene = Sahne
+reports-matrix-empty = Görünme matrisini görmek için sahne ve karakter diyalogu ekleyin.
+palette-title = Komut Paleti (Ctrl+K)
+palette-hint = Komut veya sahne ara...
+palette-cat-cmd = Komut
+palette-cat-scene = Sahne
+palette-toggle-theme = Koyu / Açık Temayı Değiştir
+palette-no-results = Eşleşen komut veya sahne bulunamadı.
+
+# Okuma Modu (Table Read)
+view-table-read = Okuma Modu (Table Read)
+table-read-title = Okuma Modu
+table-read-highlight-label = Vurgulanacak karakter:
+table-read-highlight-none = Yok
+table-read-size-label = Yazı boyutu:
+table-read-exit-btn = Editöre Dön

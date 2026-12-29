@@ -47,6 +47,8 @@ struct ScriptPayload {
     metadata: Metadata,
     title_page: TitlePage,
     elements: Vec<Element>,
+    #[serde(default)]
+    snapshots: Vec<dram_core::DocumentSnapshot>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -137,6 +139,7 @@ pub fn write_dram_to_writer_with_generation<W: Write + Seek>(
         metadata: doc.metadata.clone(),
         title_page: doc.title_page.clone(),
         elements: doc.elements.clone(),
+        snapshots: doc.snapshots.clone(),
     };
     let notes = NotesPayload {
         notes: doc.notes.clone(),
@@ -325,6 +328,7 @@ pub fn read_dram_from_reader_with_limits<R: Read + Seek>(
         elements: script.elements,
         notes: notes.notes,
         settings,
+        snapshots: script.snapshots,
         assets,
     })
 }

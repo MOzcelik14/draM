@@ -240,3 +240,63 @@ welcome-recent-missing = Missing
 welcome-recent-modified = Modified { $date }
 welcome-recovery-banner = An unsaved recovery snapshot is available from your last session.
 welcome-menu-hub = Project Hub...
+
+# Scene locking & Script Sides
+menu-lock-all-scenes = Lock All Scene Numbers
+menu-unlock-all-scenes = Unlock All Scene Numbers
+menu-export-sides = Export Script Sides (PDF)...
+scene-number-heading = Scene Number
+scene-lock-label = Lock
+scene-lock-btn = Lock Scene Number
+scene-unlock-btn = Unlock Scene Number
+scene-omitted-label = Omitted
+scene-omitted-badge = OMITTED
+scene-omit-btn = Mark Scene as Omitted
+scene-restore-btn = Restore Omitted Scene
+scene-export-sides-btn = Export Sides for This Scene...
+sides-dialog-title = Export Script Sides (PDF)
+sides-dialog-desc = Select scenes or filter by character to produce a standalone PDF keeping original shooting-script scene numbers.
+sides-character-filter = Character:
+sides-all-characters = All Scenes
+sides-select-all = Select All
+sides-select-none = Select None
+sides-include-title-page = Include Title Page
+sides-selected-count = { $count } scene(s) selected
+sides-export-btn = Export Sides PDF
+sides-export-ok = Script Sides PDF exported.
+sides-title-suffix-generic = SCRIPT SIDES
+sides-title-suffix-character = SCRIPT SIDES — { $name }
+
+# Snapshots & Diff
+menu-snapshots = Snapshots & Diff...
+snapshots-dialog-title = Draft Snapshots & Diff
+snapshots-label-input = Snapshot name:
+snapshots-label-hint = e.g. Draft 1
+snapshots-create-btn = Save Snapshot
+snapshots-only-changes = Show only changes
+snapshots-list-heading = Saved Snapshots
+snapshots-empty = No snapshots saved in this project yet.
+snapshots-restore-btn = Restore
+snapshots-delete-btn = Delete
+snapshots-select-prompt = Select a snapshot on the left to compare against the current script.
+snapshots-diff-stats = +{ $added } added · -{ $removed } removed · { $unchanged } unchanged
+snapshots-no-changes = No differences between this snapshot and the current script.
+
+# Character-Scene Matrix & Command Palette
+reports-tab-matrix = Appearance Matrix
+reports-col-scene = Scene
+reports-matrix-empty = Add scenes and character dialogue to view the appearance matrix.
+palette-title = Command Palette (Ctrl+K)
+palette-hint = Search commands or scenes...
+palette-cat-cmd = Command
+palette-cat-scene = Scene
+palette-toggle-theme = Toggle Dark / Light Theme
+palette-no-results = No matching commands or scenes.
+
+# Table Read Mode
+view-table-read = Table Read Mode
+table-read-title = Table Read
+table-read-highlight-label = Highlight character:
+table-read-highlight-none = None
+table-read-size-label = Text size:
+table-read-exit-btn = Back to Editor

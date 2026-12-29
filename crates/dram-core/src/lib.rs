@@ -6,6 +6,7 @@ pub mod error;
 pub mod model;
 pub mod pagination;
 pub mod reports;
+pub mod snapshots;
 pub mod spell;
 pub mod templates;
 pub mod text;
@@ -21,8 +22,10 @@ pub use pagination::{
     paginate, LayoutProfile, LineAlign, PaginatedDocument, PaginatedLine, PaginatedPage,
 };
 pub use reports::{
-    breakdown_to_csv, generate_breakdown, CharacterReport, LocationReport, ScriptBreakdown,
+    breakdown_to_csv, extract_script_sides, generate_breakdown, list_scenes_for_sides,
+    CharacterReport, LocationReport, SceneSummary, ScriptBreakdown, SidesOptions,
 };
+pub use snapshots::{diff_elements, DiffKind, DiffLine, DiffSummary, DocumentSnapshot};
 pub use spell::{BuiltinSpellChecker, NoopSpellChecker, SpellChecker};
 pub use templates::{document_from_template, ProjectTemplate};
 pub use undo::{EditCommand, UndoLimits, UndoManager};

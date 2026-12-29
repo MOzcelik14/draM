@@ -34,12 +34,14 @@ pub(crate) enum InspectorTab {
 pub(crate) enum ViewMode {
     Editor,
     BeatBoard,
+    TableRead,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ReportTab {
     Characters,
     Locations,
+    Matrix,
 }
 
 pub(crate) struct DramApp {
@@ -90,6 +92,20 @@ pub(crate) struct DramApp {
     pub(crate) asset_textures: HashMap<String, egui::TextureHandle>,
     pub(crate) preview_asset_path: Option<String>,
     pub(crate) show_welcome: bool,
+    pub(crate) show_sides_dialog: bool,
+    pub(crate) sides_selected_scenes: std::collections::HashSet<usize>,
+    pub(crate) sides_character_filter: String,
+    pub(crate) sides_include_title_page: bool,
+    pub(crate) sides_status: Option<String>,
+    pub(crate) show_snapshots_dialog: bool,
+    pub(crate) snapshot_label_input: String,
+    pub(crate) selected_snapshot_id: Option<uuid::Uuid>,
+    pub(crate) diff_only_changes: bool,
+    pub(crate) show_command_palette: bool,
+    pub(crate) palette_query: String,
+    pub(crate) palette_focus_pending: bool,
+    pub(crate) table_read_highlight_char: String,
+    pub(crate) table_read_font_scale: f32,
 }
 
 impl DramApp {
@@ -157,6 +173,20 @@ impl DramApp {
             asset_textures: HashMap::new(),
             preview_asset_path: None,
             show_welcome: true,
+            show_sides_dialog: false,
+            sides_selected_scenes: std::collections::HashSet::new(),
+            sides_character_filter: String::new(),
+            sides_include_title_page: false,
+            sides_status: None,
+            show_snapshots_dialog: false,
+            snapshot_label_input: String::new(),
+            selected_snapshot_id: None,
+            diff_only_changes: true,
+            show_command_palette: false,
+            palette_query: String::new(),
+            palette_focus_pending: false,
+            table_read_highlight_char: String::new(),
+            table_read_font_scale: 1.15,
         };
         if let Some(path) = initial_file {
             app.open_path(&path);
@@ -428,6 +458,16 @@ impl eframe::App for DramApp {
                                 self.view_mode = ViewMode::BeatBoard;
                                 ui.close_menu();
                             }
+                            if ui
+                                .selectable_label(
+                                    self.view_mode == ViewMode::TableRead,
+                                    self.i18n.t("view-table-read"),
+                                )
+                                .clicked()
+                            {
+                                self.view_mode = ViewMode::TableRead;
+                                ui.close_menu();
+                            }
                             ui.separator();
                             if ui
                                 .checkbox(&mut self.show_navigator, self.i18n.t("nav-toggle"))
@@ -524,6 +564,25 @@ impl eframe::App for DramApp {
                             if ui.button(self.i18n.t("menu-renumber-scenes")).clicked() {
                                 self.doc.renumber_scenes();
                                 self.mark_dirty();
+                                ui.close_menu();
+                            }
+                            if ui.button(self.i18n.t("menu-lock-all-scenes")).clicked() {
+                                self.doc.lock_all_scene_numbers();
+                                self.mark_dirty();
+                                ui.close_menu();
+                            }
+                            if ui.button(self.i18n.t("menu-unlock-all-scenes")).clicked() {
+                                self.doc.unlock_all_scene_numbers();
+                                self.mark_dirty();
+                                ui.close_menu();
+                            }
+                            if ui.button(self.i18n.t("menu-export-sides")).clicked() {
+                                self.open_sides_dialog(None);
+                                ui.close_menu();
+                            }
+                            if ui.button(self.i18n.t("menu-snapshots")).clicked() {
+                                self.selected_snapshot_id = self.doc.snapshots.last().map(|s| s.id);
+                                self.show_snapshots_dialog = true;
                                 ui.close_menu();
                             }
                             ui.separator();
@@ -738,8 +797,8 @@ impl eframe::App for DramApp {
                                 self.i18n.t("view-beat-board"),
                             ) {
                                 self.view_mode = match self.view_mode {
-                                    ViewMode::Editor => ViewMode::BeatBoard,
                                     ViewMode::BeatBoard => ViewMode::Editor,
+                                    _ => ViewMode::BeatBoard,
                                 };
                             }
                             if toggle_btn(ui, self.show_navigator, self.i18n.t("nav-toggle")) {
@@ -869,6 +928,9 @@ impl eframe::App for DramApp {
                 ViewMode::BeatBoard => {
                     self.show_beat_board(ui);
                 }
+                ViewMode::TableRead => {
+                    self.show_table_read(ui);
+                }
             });
 
         if let Some(word) = added_dict_word {
@@ -880,6 +942,9 @@ impl eframe::App for DramApp {
         self.show_find_replace_window(ctx);
         self.show_print_window(ctx);
         self.show_reports_window(ctx);
+        self.show_sides_window(ctx);
+        self.show_snapshots_window(ctx);
+        self.show_command_palette_window(ctx);
         self.show_asset_preview_window(ctx);
         self.show_shortcuts_window(ctx);
         self.show_about_window(ctx);
