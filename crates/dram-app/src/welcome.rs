@@ -121,35 +121,41 @@ impl DramApp {
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         let avail_w = ui.available_width();
+                        let avail_h = ui.available_height();
                         let container_w = avail_w.clamp(320.0, 920.0);
                         let side_pad = ((avail_w - container_w) * 0.5).max(0.0);
+                        let est_content_h = 560.0;
+                        let top_pad = ((avail_h - est_content_h) * 0.36).clamp(12.0, 72.0);
 
                         ui.horizontal(|ui| {
                             ui.add_space(side_pad);
                             ui.vertical(|ui| {
                                 ui.set_width(container_w);
-                                ui.add_space(12.0);
+                                ui.add_space(top_pad);
 
                                 // 1. Header: Logo, Brand, Version, Settings & Language Controls
                                 self.render_welcome_header(ui, &wp);
 
+                                ui.add_space(14.0);
+                                let div_rect = ui.allocate_space(Vec2::new(container_w, 1.0)).1;
+                                ui.painter().rect_filled(div_rect, 0.0, wp.card_border);
                                 ui.add_space(28.0);
 
                                 // 2. Welcome Greeting & Subtitle
                                 ui.label(
                                     egui::RichText::new(self.i18n.t("welcome-greeting"))
-                                        .size(26.0)
+                                        .size(28.0)
                                         .strong()
                                         .color(wp.text_primary),
                                 );
-                                ui.add_space(4.0);
+                                ui.add_space(6.0);
                                 ui.label(
                                     egui::RichText::new(self.i18n.t("welcome-subtitle"))
-                                        .size(13.5)
+                                        .size(14.0)
                                         .color(wp.text_secondary),
                                 );
 
-                                ui.add_space(20.0);
+                                ui.add_space(22.0);
 
                                 // 3. Main Actions
                                 self.render_welcome_main_actions(ui, &wp);
@@ -169,13 +175,13 @@ impl DramApp {
                                         });
                                 }
 
-                                ui.add_space(26.0);
+                                ui.add_space(30.0);
 
                                 // 4 & 5. Two-Column Layout: Project Templates | Recent Projects
                                 let wide = container_w >= 680.0;
                                 if wide {
                                     let col_gap = 24.0;
-                                    let left_w = ((container_w - col_gap) * 0.45).floor();
+                                    let left_w = ((container_w - col_gap) * 0.44).floor();
                                     let right_w = (container_w - col_gap - left_w).max(200.0);
                                     ui.horizontal_top(|ui| {
                                         ui.vertical(|ui| {
@@ -211,10 +217,11 @@ impl DramApp {
                                     }
                                 }
 
-                                ui.add_space(24.0);
+                                ui.add_space(28.0);
 
                                 // 6. Bottom Section: Recovery Banner + Shortcuts + Suite Signature
-                                self.render_welcome_footer(ui, &wp);
+                                self.render_welcome_footer(ui, &wp, container_w);
+                                ui.add_space(12.0);
                             });
                         });
                     });
@@ -260,13 +267,26 @@ impl DramApp {
                 });
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let pill_btn = |text: &str| {
+                    egui::Button::new(
+                        egui::RichText::new(text)
+                            .size(11.5)
+                            .color(wp.text_secondary),
+                    )
+                    .fill(wp.card_bg)
+                    .stroke(Stroke::new(1.0_f32, wp.card_border))
+                    .corner_radius(CornerRadius::same(5))
+                    .min_size(Vec2::new(42.0, 26.0))
+                };
+
                 // UI Language quick switch
                 let next_lang = match self.i18n.active() {
                     UiLanguage::Tr => ("EN", UiLanguage::En),
                     UiLanguage::En => ("TR", UiLanguage::Tr),
                 };
                 if ui
-                    .button(next_lang.0)
+                    .add(pill_btn(next_lang.0))
                     .on_hover_text(self.i18n.t("ui-language-label"))
                     .clicked()
                 {
@@ -279,7 +299,7 @@ impl DramApp {
                     ScriptLanguage::En => "INT./EXT.",
                 };
                 if ui
-                    .button(script_label)
+                    .add(pill_btn(script_label))
                     .on_hover_text(self.i18n.t("script-language-label"))
                     .clicked()
                 {
@@ -294,7 +314,7 @@ impl DramApp {
                     self.i18n.t("theme-dark")
                 };
                 if ui
-                    .button(theme_btn)
+                    .add(pill_btn(&theme_btn))
                     .on_hover_text(self.i18n.t("theme-label"))
                     .clicked()
                 {
@@ -304,41 +324,66 @@ impl DramApp {
         });
     }
 
-    fn render_welcome_main_actions(&mut self, ui: &mut egui::Ui, _wp: &WelcomePalette) {
+    fn render_welcome_main_actions(&mut self, ui: &mut egui::Ui, wp: &WelcomePalette) {
         ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(10.0, 8.0);
+
             let primary = egui::Button::new(
                 egui::RichText::new(self.i18n.t("welcome-new-project"))
+                    .size(13.5)
                     .color(Color32::WHITE)
                     .strong(),
             )
             .fill(theme::ACCENT_CRIMSON)
-            .min_size(Vec2::new(148.0, 34.0))
-            .corner_radius(CornerRadius::same(5));
+            .stroke(Stroke::NONE)
+            .min_size(Vec2::new(158.0, 38.0))
+            .corner_radius(CornerRadius::same(6));
             if ui.add(primary).clicked() {
                 self.new_document();
             }
 
-            let open_btn = egui::Button::new(self.i18n.t("welcome-open-project"))
-                .min_size(Vec2::new(168.0, 34.0))
-                .corner_radius(CornerRadius::same(5));
+            let open_btn = egui::Button::new(
+                egui::RichText::new(self.i18n.t("welcome-open-project"))
+                    .size(13.5)
+                    .color(wp.text_primary),
+            )
+            .fill(wp.card_bg)
+            .stroke(Stroke::new(1.0_f32, wp.card_border))
+            .min_size(Vec2::new(178.0, 38.0))
+            .corner_radius(CornerRadius::same(6));
             if ui.add(open_btn).clicked() {
                 self.open_dram();
             }
 
-            ui.menu_button(
-                egui::RichText::new(format!("{} ▾", self.i18n.t("welcome-import-screenplay"))),
+            let import_btn = egui::Button::new(
+                egui::RichText::new(format!("{}  ▾", self.i18n.t("welcome-import-screenplay")))
+                    .size(13.5)
+                    .color(wp.text_secondary),
+            )
+            .fill(wp.card_bg)
+            .stroke(Stroke::new(1.0_f32, wp.card_border))
+            .min_size(Vec2::new(172.0, 38.0))
+            .corner_radius(CornerRadius::same(6));
+            let resp = ui.add(import_btn);
+            let menu_id = ui.make_persistent_id("welcome_import_menu");
+            if resp.clicked() {
+                ui.memory_mut(|m| m.toggle_popup(menu_id));
+            }
+            egui::popup::popup_below_widget(
+                ui,
+                menu_id,
+                &resp,
+                egui::PopupCloseBehavior::CloseOnClick,
                 |ui| {
+                    ui.set_min_width(180.0);
                     if ui.button(self.i18n.t("menu-import-fountain")).clicked() {
                         self.import_fountain();
-                        ui.close_menu();
                     }
                     if ui.button(self.i18n.t("menu-import-fdx")).clicked() {
                         self.import_fdx();
-                        ui.close_menu();
                     }
                     if ui.button(self.i18n.t("menu-import-fadein")).clicked() {
                         self.import_fadein();
-                        ui.close_menu();
                     }
                 },
             );
@@ -351,13 +396,19 @@ impl DramApp {
         wp: &WelcomePalette,
         width: f32,
     ) -> Option<ProjectTemplate> {
-        ui.label(
-            egui::RichText::new(self.i18n.t("welcome-templates-heading"))
-                .size(13.0)
-                .strong()
-                .color(wp.text_secondary),
+        ui.allocate_ui_with_layout(
+            Vec2::new(width, 24.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.label(
+                    egui::RichText::new(self.i18n.t("welcome-templates-heading"))
+                        .size(12.5)
+                        .strong()
+                        .color(wp.text_secondary),
+                );
+            },
         );
-        ui.add_space(8.0);
+        ui.add_space(10.0);
 
         let templates = [
             (
@@ -378,11 +429,13 @@ impl DramApp {
         ];
 
         let mut chosen = None;
-        for (template, title, desc) in templates {
+        for (i, (template, title, desc)) in templates.into_iter().enumerate() {
             if render_template_card(ui, wp, width, &title, &desc) {
                 chosen = Some(template);
             }
-            ui.add_space(8.0);
+            if i < 2 {
+                ui.add_space(8.0);
+            }
         }
         chosen
     }
@@ -393,42 +446,55 @@ impl DramApp {
         wp: &WelcomePalette,
         width: f32,
     ) -> Option<WelcomeAction> {
-        ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new(self.i18n.t("welcome-recent-heading"))
-                    .size(13.0)
-                    .strong()
-                    .color(wp.text_secondary),
-            );
-            if !self.recent_files.is_empty() {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .small_button(
+        ui.allocate_ui_with_layout(
+            Vec2::new(width, 24.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.label(
+                    egui::RichText::new(self.i18n.t("welcome-recent-heading"))
+                        .size(12.5)
+                        .strong()
+                        .color(wp.text_secondary),
+                );
+                if !self.recent_files.is_empty() {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let clear_btn = egui::Button::new(
                             egui::RichText::new(self.i18n.t("menu-recent-clear"))
+                                .size(11.0)
                                 .color(wp.text_muted),
                         )
-                        .clicked()
-                    {
-                        self.clear_recent_files();
-                    }
-                });
-            }
-        });
-        ui.add_space(8.0);
+                        .frame(false);
+                        if ui.add(clear_btn).clicked() {
+                            self.clear_recent_files();
+                        }
+                    });
+                }
+            },
+        );
+        ui.add_space(10.0);
 
         if self.recent_files.is_empty() {
-            egui::Frame::new()
-                .fill(wp.card_bg)
-                .stroke(Stroke::new(1.0_f32, wp.card_border))
-                .corner_radius(CornerRadius::same(6))
-                .inner_margin(Margin::symmetric(16, 22))
-                .show(ui, |ui| {
-                    ui.set_width((width - 34.0).max(160.0));
-                    ui.label(
-                        egui::RichText::new(self.i18n.t("welcome-recent-empty"))
-                            .color(wp.text_muted),
-                    );
-                });
+            // Match the exact height of the 3 template cards (3 * 78 + 2 * 8 = 250).
+            let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 250.0), egui::Sense::hover());
+            ui.painter().rect(
+                rect,
+                CornerRadius::same(6),
+                wp.card_bg,
+                Stroke::new(1.0_f32, wp.card_border),
+                egui::StrokeKind::Inside,
+            );
+            let mut child = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(rect.shrink2(Vec2::new(24.0, 24.0)))
+                    .layout(egui::Layout::centered_and_justified(
+                        egui::Direction::TopDown,
+                    )),
+            );
+            child.label(
+                egui::RichText::new(self.i18n.t("welcome-recent-empty"))
+                    .size(12.5)
+                    .color(wp.text_muted),
+            );
             return None;
         }
 
@@ -439,7 +505,8 @@ impl DramApp {
             .map(|p| inspect_recent_project(p))
             .collect();
 
-        for item in items {
+        let count = items.len();
+        for (i, item) in items.into_iter().enumerate() {
             if render_recent_row(ui, &self.i18n, wp, width, &item) {
                 action = Some(if item.exists {
                     WelcomeAction::OpenRecent(item.path)
@@ -447,12 +514,14 @@ impl DramApp {
                     WelcomeAction::MissingRecent(item.path)
                 });
             }
-            ui.add_space(6.0);
+            if i + 1 < count {
+                ui.add_space(8.0);
+            }
         }
         action
     }
 
-    fn render_welcome_footer(&mut self, ui: &mut egui::Ui, wp: &WelcomePalette) {
+    fn render_welcome_footer(&mut self, ui: &mut egui::Ui, wp: &WelcomePalette, width: f32) {
         if self.pending_recovery_path.is_some() {
             egui::Frame::new()
                 .fill(wp.card_bg)
@@ -460,6 +529,7 @@ impl DramApp {
                 .corner_radius(CornerRadius::same(6))
                 .inner_margin(Margin::symmetric(14, 10))
                 .show(ui, |ui| {
+                    ui.set_width((width - 30.0).max(200.0));
                     ui.horizontal_wrapped(|ui| {
                         ui.label(
                             egui::RichText::new(self.i18n.t("welcome-recovery-banner"))
@@ -480,19 +550,29 @@ impl DramApp {
                         });
                     });
                 });
-            ui.add_space(12.0);
+            ui.add_space(14.0);
         }
 
-        ui.separator();
-        ui.add_space(6.0);
+        let div_rect = ui.allocate_space(Vec2::new(width, 1.0)).1;
+        ui.painter().rect_filled(div_rect, 0.0, wp.card_border);
+        ui.add_space(10.0);
         ui.horizontal(|ui| {
-            if ui.button(self.i18n.t("menu-shortcuts")).clicked() {
+            let sc_btn = egui::Button::new(
+                egui::RichText::new(self.i18n.t("menu-shortcuts"))
+                    .size(12.0)
+                    .color(wp.text_secondary),
+            )
+            .fill(wp.card_bg)
+            .stroke(Stroke::new(1.0_f32, wp.card_border))
+            .corner_radius(CornerRadius::same(5))
+            .min_size(Vec2::new(0.0, 28.0));
+            if ui.add(sc_btn).clicked() {
                 self.show_shortcuts_dialog = true;
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(
                     egui::RichText::new(self.i18n.t("about-suite"))
-                        .small()
+                        .size(11.5)
                         .color(wp.text_muted),
                 );
             });
@@ -507,7 +587,73 @@ fn render_template_card(
     title: &str,
     desc: &str,
 ) -> bool {
-    let desired = Vec2::new(width, 72.0);
+    let desired = Vec2::new(width, 78.0);
+    let (rect, response) = ui.allocate_exact_size(desired, egui::Sense::click());
+    let hovered = response.hovered() || response.has_focus();
+    let fill = if hovered {
+        wp.card_hover_bg
+    } else {
+        wp.card_bg
+    };
+    let border_color = if hovered {
+        theme::ACCENT_CRIMSON
+    } else {
+        wp.card_border
+    };
+
+    let p = ui.painter();
+    p.rect(
+        rect,
+        CornerRadius::same(6),
+        fill,
+        Stroke::new(1.0_f32, border_color),
+        egui::StrokeKind::Inside,
+    );
+    let bar_w = if hovered { 3.5 } else { 2.0 };
+    let bar_color = if hovered {
+        theme::ACCENT_CRIMSON
+    } else {
+        Color32::from_rgba_unmultiplied(166, 58, 66, 95)
+    };
+    let accent_bar = egui::Rect::from_min_max(
+        rect.min + egui::vec2(1.0, 10.0),
+        egui::pos2(rect.min.x + 1.0 + bar_w, rect.max.y - 10.0),
+    );
+    p.rect_filled(accent_bar, 1.5, bar_color);
+
+    let text_rect = egui::Rect::from_min_max(
+        egui::pos2(rect.min.x + 16.0, rect.min.y + 12.0),
+        egui::pos2(rect.max.x - 14.0, rect.max.y - 10.0),
+    );
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(text_rect));
+    child.vertical(|ui| {
+        ui.label(
+            egui::RichText::new(title)
+                .size(14.0)
+                .strong()
+                .color(wp.text_primary),
+        );
+        ui.add_space(4.0);
+        ui.add(egui::Label::new(egui::RichText::new(desc).size(12.0).color(wp.text_muted)).wrap());
+    });
+
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), title)
+    });
+
+    let key_activate = response.has_focus()
+        && ui.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Space));
+    response.clicked() || key_activate
+}
+
+fn render_recent_row(
+    ui: &mut egui::Ui,
+    i18n: &crate::i18n::I18n,
+    wp: &WelcomePalette,
+    width: f32,
+    item: &RecentProjectMeta,
+) -> bool {
+    let desired = Vec2::new(width, 58.0);
     let (rect, response) = ui.allocate_exact_size(desired, egui::Sense::click());
     let hovered = response.hovered() || response.has_focus();
     let fill = if hovered {
@@ -531,64 +677,16 @@ fn render_template_card(
     );
     if hovered {
         let accent_bar = egui::Rect::from_min_max(
-            rect.min + egui::vec2(1.0, 8.0),
-            egui::pos2(rect.min.x + 4.0, rect.max.y - 8.0),
+            rect.min + egui::vec2(1.0, 10.0),
+            egui::pos2(rect.min.x + 4.0, rect.max.y - 10.0),
         );
         p.rect_filled(accent_bar, 1.5, theme::ACCENT_CRIMSON);
     }
 
-    let text_rect = rect.shrink2(egui::vec2(14.0, 10.0));
-    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(text_rect));
-    child.vertical(|ui| {
-        ui.label(
-            egui::RichText::new(title)
-                .size(14.0)
-                .strong()
-                .color(wp.text_primary),
-        );
-        ui.add_space(3.0);
-        ui.label(egui::RichText::new(desc).size(12.0).color(wp.text_muted));
-    });
-
-    response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), title)
-    });
-
-    let key_activate = response.has_focus()
-        && ui.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Space));
-    response.clicked() || key_activate
-}
-
-fn render_recent_row(
-    ui: &mut egui::Ui,
-    i18n: &crate::i18n::I18n,
-    wp: &WelcomePalette,
-    width: f32,
-    item: &RecentProjectMeta,
-) -> bool {
-    let desired = Vec2::new(width, 54.0);
-    let (rect, response) = ui.allocate_exact_size(desired, egui::Sense::click());
-    let hovered = response.hovered() || response.has_focus();
-    let fill = if hovered {
-        wp.card_hover_bg
-    } else {
-        wp.card_bg
-    };
-    let border_color = if hovered {
-        theme::ACCENT_CRIMSON
-    } else {
-        wp.card_border
-    };
-
-    ui.painter().rect(
-        rect,
-        CornerRadius::same(6),
-        fill,
-        Stroke::new(1.0_f32, border_color),
-        egui::StrokeKind::Inside,
+    let text_rect = egui::Rect::from_min_max(
+        egui::pos2(rect.min.x + 14.0, rect.min.y + 9.0),
+        egui::pos2(rect.max.x - 14.0, rect.max.y - 8.0),
     );
-
-    let text_rect = rect.shrink2(egui::vec2(12.0, 8.0));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(text_rect));
     child.vertical(|ui| {
         ui.horizontal(|ui| {
@@ -597,17 +695,20 @@ fn render_recent_row(
             } else {
                 wp.text_muted
             };
-            ui.label(
-                egui::RichText::new(&item.filename)
-                    .size(13.5)
-                    .strong()
-                    .color(name_color),
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(&item.filename)
+                        .size(13.5)
+                        .strong()
+                        .color(name_color),
+                )
+                .truncate(),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if !item.exists {
                     ui.label(
                         egui::RichText::new(i18n.t("welcome-recent-missing"))
-                            .small()
+                            .size(11.0)
                             .color(theme::ACCENT_CRIMSON),
                     );
                 } else if let Some(date) = &item.modified_label {
@@ -615,16 +716,20 @@ fn render_recent_row(
                     args.set("date", date.as_str());
                     ui.label(
                         egui::RichText::new(i18n.t_args("welcome-recent-modified", &args))
-                            .small()
+                            .size(11.0)
                             .color(wp.text_muted),
                     );
                 }
             });
         });
-        ui.label(
-            egui::RichText::new(&item.location)
-                .size(11.5)
-                .color(wp.text_muted),
+        ui.add_space(2.0);
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(&item.location)
+                    .size(11.5)
+                    .color(wp.text_muted),
+            )
+            .truncate(),
         );
     });
 

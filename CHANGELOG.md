@@ -2,6 +2,16 @@
 
 Bu proje [Semantic Versioning](https://semver.org/) kurallarını takip eder.
 
+## [2027.1.1] - 2027-01-01
+
+### Düzeltilenler
+- **Linux Dosya Diyaloğu Çökmesi (`rfd`):** `rfd` bağımlılığındaki `tokio` feature'ı aktif Tokio runtime bulunmayan `dram-app` içinde *Dosya Aç / Kaydet / İçe-Dışa Aktar / PDF / Sides* pencerelerinde panic oluşturuyordu; `async-std` (`zbus/async-io`) feature'ına geçilerek düzeltildi (`async-std` crate'i eklenmeden).
+
+### İyileştirmeler
+- **Karşılama Ekranı Düzeni (`welcome.rs`):** İçerik dikeyde dengeli ortalandı, başlık/altbilgi ince ayırıcılar ve uyumlu hap butonlarla hizalandı, ana eylem butonları (*Yeni Proje*, *Mevcut Projeyi Aç*, *Senaryo İçe Aktar*) eşit yükseklik (`38px`) ve çerçeveye getirildi, *Şablonlar* ve *Son Projeler* sütun başlıkları ile boş durum kartı piksel hizasına (`250px`) oturtuldu, uzun dosya yollarına kırpma (`truncate`) eklendi.
+
+---
+
 ## [2027.1.0] - 2027-01-01
 
 ### Bakım ve Güncellemeler

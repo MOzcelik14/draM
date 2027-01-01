@@ -9,7 +9,7 @@ members = [
 ]
 
 [workspace.package]
-version = "2027.1.0"
+version = "2027.1.1"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 authors = ["draM. Contributors"]
@@ -35,7 +35,7 @@ fluent-bundle = "0.15"
 unic-langid = "0.9"
 sys-locale = "0.3"
 eframe = "0.31"
-rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
 krilla = "0.8"
 ttf-parser = "0.25"
 quick-xml = "0.41"
