@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Local};
-use dram_core::{ProjectTemplate, ScriptLanguage};
+use dram_core::ProjectTemplate;
 use eframe::egui::{self, Color32, CornerRadius, Margin, Stroke, Vec2};
 use fluent_bundle::FluentArgs;
 
@@ -291,20 +291,6 @@ impl DramApp {
                     .clicked()
                 {
                     self.i18n.set_language(next_lang.1);
-                }
-
-                // Script Language selector
-                let script_label = match self.doc.settings.script_language {
-                    ScriptLanguage::Tr => "İÇ./DIŞ.",
-                    ScriptLanguage::En => "INT./EXT.",
-                };
-                if ui
-                    .add(pill_btn(script_label))
-                    .on_hover_text(self.i18n.t("script-language-label"))
-                    .clicked()
-                {
-                    let next = self.doc.settings.script_language.other();
-                    self.doc.settings.set_script_language(next);
                 }
 
                 // Theme toggle

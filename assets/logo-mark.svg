@@ -1,20 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
   <!-- App icon base -->
-  <rect x="2" y="2" width="60" height="60" rx="14" fill="#17181C" stroke="#2C313C" stroke-width="1.5"/>
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="#1A1B20" stroke="#2E313B" stroke-width="1.5"/>
 
-  <!-- Cinema viewfinder corner brackets -->
-  <path d="M13 20V14H19" stroke="#5A606D" stroke-width="1.75" stroke-linecap="square"/>
-  <path d="M51 20V14H45" stroke="#5A606D" stroke-width="1.75" stroke-linecap="square"/>
-  <path d="M13 44V50H19" stroke="#5A606D" stroke-width="1.75" stroke-linecap="square"/>
-  <path d="M51 44V50H45" stroke="#5A606D" stroke-width="1.75" stroke-linecap="square"/>
+  <!-- Left leg: crimson eraser cap + silver ferrule -->
+  <rect x="15" y="45" width="7" height="6" rx="2" fill="#A31D1D"/>
+  <rect x="15" y="41.5" width="7" height="4" fill="#C4C8D0"/>
 
-  <!-- Screenplay page silhouette with folded top-right corner -->
-  <path d="M21 15H36L44 23V49H21V15Z" fill="#F7F6F2"/>
-  <path d="M36 15V23H44L36 15Z" fill="#E0B263"/>
+  <!-- M-shaped pencil body (perfectly symmetric, x: 15..49) -->
+  <path d="M18.5 41.5V16.5L32 33.5L45.5 16.5V41.5" stroke="#F5F3EE" stroke-width="7" stroke-linecap="butt" stroke-linejoin="round"/>
+  <!-- Subtle inner depth on left diagonal -->
+  <path d="M18.5 16.5L32 33.5" stroke="#DFDBD0" stroke-width="7" stroke-linecap="butt" stroke-linejoin="round" opacity="0.55"/>
 
-  <!-- Minimalist 'd.' monogram / script lines -->
-  <rect x="25" y="28" width="14" height="2" rx="1" fill="#17181C"/>
-  <rect x="25" y="33" width="11" height="2" rx="1" fill="#5A606D"/>
-  <rect x="28" y="38" width="9" height="2" rx="1" fill="#5A606D"/>
-  <circle cx="40.5" cy="43.5" r="2" fill="#E0B263"/>
+  <!-- Right leg: sharpened wood cone + graphite tip -->
+  <polygon points="42,41.5 49,41.5 45.5,51.5" fill="#D9B684"/>
+  <polygon points="44.1,47.5 46.9,47.5 45.5,51.5" fill="#2A2D36"/>
 </svg>

@@ -2,6 +2,14 @@
 
 Bu proje [Semantic Versioning](https://semver.org/) kurallarını takip eder.
 
+## [2027.1.3] - 2027-01-01
+
+### İyileştirmeler
+- **Yeni `M` Kalem Logosu:** [`assets/logo-mark.svg`](assets/logo-mark.svg), uygulama içi `draw_logo_mark` ve pencere/görev çubuğu `app_icon()` ([`theme.rs`](crates/dram-app/src/theme.rs)) simetrik, sol ayağında bordo silgi + gümüş yüksük ve sağ ayağında açılmış ahşap/grafit uç bulunan **`M`** şeklinde kalem logosuyla yenilendi.
+- **Karşılama Ekranı Sadeleştirme:** Üst çubuktaki bağlamsız *Senaryo Dili (`İÇ./DIŞ.` / `INT./EXT.`)* butonu kaldırıldı ([`welcome.rs`](crates/dram-app/src/welcome.rs)); üst çubukta yalnızca tema ve arayüz dili kontrolleri bırakıldı.
+
+---
+
 ## [2027.1.2] - 2027-01-01
 
 ### Düzeltilenler
