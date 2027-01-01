@@ -2,6 +2,14 @@
 
 Bu proje [Semantic Versioning](https://semver.org/) kurallarını takip eder.
 
+## [2027.1.0] - 2027-01-01
+
+### Bakım ve Güncellemeler
+- **2027 İlk Bakım ve Bağımlılık Güncellemesi:** `flate2` (`1.2.0`), `thiserror` (`2.0.30`), `uuid` (`1.30.1`), `tokio` (`1.55.1`), `serde_json` (`1.0.158`), `syn` (`3.0.15`), `proc-macro2` (`1.0.113`), `zbus` (`5.19.3`), `zvariant` (`5.15.3`), `bitflags` (`2.13.4`), `anyhow` (`1.0.106`) ve `cc` (`1.16.0`) dahil 32 uyumlu bağımlılık güncellendi (`zbus` ve `zvariant` 5.x güvenlik yamaları dahil).
+- **CI/CD:** `release.yml` yalnızca `v*` etiketlerinde tetiklenecek şekilde düzenlenmiş olup ilk etiketli 2027 sürümü (`v2027.1.0`) yayınlandı.
+
+---
+
 ## [2026.12.3] - 2026-12-29
 
 ### Eklenenler
