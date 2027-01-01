@@ -356,15 +356,26 @@ impl DramApp {
             }
 
             let import_btn = egui::Button::new(
-                egui::RichText::new(format!("{}  ▾", self.i18n.t("welcome-import-screenplay")))
+                egui::RichText::new(format!("{}    ", self.i18n.t("welcome-import-screenplay")))
                     .size(13.5)
                     .color(wp.text_secondary),
             )
             .fill(wp.card_bg)
             .stroke(Stroke::new(1.0_f32, wp.card_border))
-            .min_size(Vec2::new(172.0, 38.0))
+            .min_size(Vec2::new(178.0, 38.0))
             .corner_radius(CornerRadius::same(6));
             let resp = ui.add(import_btn);
+            // Draw crisp vector chevron instead of Unicode `▾` (missing in default UI font).
+            let c = egui::pos2(resp.rect.right() - 16.0, resp.rect.center().y + 1.0);
+            ui.painter().add(egui::Shape::convex_polygon(
+                vec![
+                    egui::pos2(c.x - 4.0, c.y - 2.5),
+                    egui::pos2(c.x + 4.0, c.y - 2.5),
+                    egui::pos2(c.x, c.y + 2.5),
+                ],
+                wp.text_secondary,
+                Stroke::NONE,
+            ));
             let menu_id = ui.make_persistent_id("welcome_import_menu");
             if resp.clicked() {
                 ui.memory_mut(|m| m.toggle_popup(menu_id));

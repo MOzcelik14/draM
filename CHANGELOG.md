@@ -2,6 +2,13 @@
 
 Bu proje [Semantic Versioning](https://semver.org/) kurallarını takip eder.
 
+## [2027.1.2] - 2027-01-01
+
+### Düzeltilenler
+- **Arayüz Tofu Karakterleri (`□`):** Varsayılan `egui` arayüz fontunda bulunmayan `U+25BE` (`▾`) ve `U+25A0` (`■`) karakterleri vektör çizimli chevron ([`welcome.rs`](crates/dram-app/src/welcome.rs)) ve kare işaretçi ([`dialogs.rs`](crates/dram-app/src/dialogs.rs)) ile değiştirildi.
+
+---
+
 ## [2027.1.1] - 2027-01-01
 
 ### Düzeltilenler

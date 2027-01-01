@@ -679,10 +679,14 @@ impl DramApp {
                                                         let present =
                                                             s.characters.iter().any(|c| c == *name);
                                                         if present {
-                                                            ui.label(
-                                                                egui::RichText::new("■")
-                                                                    .color(theme::ACCENT_CRIMSON)
-                                                                    .strong(),
+                                                            let (rect, _) = ui.allocate_exact_size(
+                                                                egui::vec2(12.0, 12.0),
+                                                                egui::Sense::hover(),
+                                                            );
+                                                            ui.painter().rect_filled(
+                                                                rect.shrink(1.0),
+                                                                egui::CornerRadius::same(2),
+                                                                theme::ACCENT_CRIMSON,
                                                             );
                                                         } else {
                                                             ui.label(
