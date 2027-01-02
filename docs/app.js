@@ -176,6 +176,13 @@ function applyVersion(rawVersion) {
 
 async function syncLatestVersion() {
   applyVersion(FALLBACK_VERSION);
+
+  const cached = sessionStorage.getItem("dram_latest_version");
+  if (cached && /^\d+\.\d+\.\d+$/.test(cached)) {
+    applyVersion(cached);
+    return;
+  }
+
   try {
     const res = await fetch("./version.json", { cache: "no-store" });
     if (res.ok) {
@@ -186,6 +193,24 @@ async function syncLatestVersion() {
     }
   } catch (_) {
     // Keep fallback version when opened locally
+  }
+
+  try {
+    const ghRes = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
+      headers: { Accept: "application/vnd.github+json" }
+    });
+    if (ghRes.ok) {
+      const rel = await ghRes.json();
+      if (rel && typeof rel.tag_name === "string") {
+        const clean = rel.tag_name.replace(/^v/i, "").trim();
+        if (/^\d+\.\d+\.\d+$/.test(clean)) {
+          sessionStorage.setItem("dram_latest_version", clean);
+          applyVersion(clean);
+        }
+      }
+    }
+  } catch (_) {
+    // Keep version.json or fallback when offline / rate-limited
   }
 }
 
